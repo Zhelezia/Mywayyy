@@ -1,0 +1,26 @@
+name: Whisper tracker checks
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'whispers/**'
+      - 'tests/whispers*'
+      - 'botc-web/js/site-config.js'
+      - '.github/workflows/whispers-check.yml'
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: node --test tests/whispers-pages.test.mjs
+      - run: node tests/whispers-live.mjs
