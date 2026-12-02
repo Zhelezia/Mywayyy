@@ -18,12 +18,12 @@ import {
     fetchScripts,
     addScript,
     deleteScript
-} from './supabase.js?v=audit-v2-2026-11-09';
+} from './supabase.js?v=chaotic-2026-12-02';
 
-import { initAutocomplete } from './autocomplete.js?v=monsta-2026-11-16';
+import { initAutocomplete } from './autocomplete.js?v=chaotic-2026-12-02';
 import { FABLED, LORICS } from './config.js?v=monsta-2026-11-16';
 import { canonicalRoleInput } from './roleTranslations.mjs?v=monsta-2026-11-16';
-import { tr } from './i18n.mjs?v=monsta-2026-11-16';
+import { tr } from './i18n.mjs?v=chaotic-2026-12-02';
 
 // Cache for scripts
 let scriptsCache = null;
@@ -39,7 +39,7 @@ let searchModal, editCodeStep, searchStep, editCodeInput, verifyEditCodeBtn, edi
 let gameSearchInput, searchGamesBtn, searchResults;
 
 // DOM Elements - New Script Modal
-let newScriptModal, newScriptName, newScriptCategory, saveNewScriptBtn;
+let newScriptModal, newScriptName, newScriptCategory, newScriptChaotic, saveNewScriptBtn;
 let newScriptError, newScriptSuccess;
 
 // Edit mode state
@@ -96,6 +96,7 @@ export function initGameEntry(onGameAdded, playerNames) {
     newScriptModal = document.getElementById('new-script-modal');
     newScriptName = document.getElementById('new-script-name');
     newScriptCategory = document.getElementById('new-script-category');
+    newScriptChaotic = document.getElementById('new-script-chaotic');
     saveNewScriptBtn = document.getElementById('save-new-script-btn');
     newScriptError = document.getElementById('new-script-error');
     newScriptSuccess = document.getElementById('new-script-success');
@@ -122,7 +123,7 @@ export function initGameEntry(onGameAdded, playerNames) {
 }
 
 // Re-export for app.js to call on refresh
-export { updatePlayerNames } from './autocomplete.js';
+export { updatePlayerNames } from './autocomplete.js?v=chaotic-2026-12-02';
 
 /**
  * Load scripts from the database and populate the dropdown
@@ -1052,6 +1053,13 @@ function openNewScriptModal() {
     // Clear previous values and errors
     if (newScriptName) newScriptName.value = '';
     if (newScriptCategory) newScriptCategory.selectedIndex = 0;
+    if (newScriptChaotic) {
+        newScriptChaotic.checked = false;
+        const available = !!scriptsCache?.some(script => Object.hasOwn(script, 'is_chaotic'));
+        newScriptChaotic.disabled = !available;
+        const note = document.getElementById('chaotic-storage-note');
+        if (note) note.hidden = available;
+    }
     hideError(newScriptError);
     hideSuccess(newScriptSuccess);
 
@@ -1106,12 +1114,13 @@ async function saveNewScript() {
     saveNewScriptBtn.textContent = 'Saving...';
 
     try {
-        await addScript({ name, category }, storedCode);
+        await addScript({ name, category, is_chaotic: !!newScriptChaotic?.checked }, storedCode);
 
         showSuccess(newScriptSuccess, `Script "${name}" added successfully!`);
 
         // Reload scripts to update the dropdown
         await loadScripts();
+        if (window._onGameAdded) await window._onGameAdded();
 
         // Select the newly added script
         if (scriptSelect) {

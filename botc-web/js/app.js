@@ -3,12 +3,13 @@
  */
 
 import { recalcAll, getLeaderboard, pctToStr, getRatingDelta } from './elo.js?v=player-elo-2026-11-18';
-import { fetchGames, fetchScripts, isDemoMode } from './supabase.js?v=audit-v2-2026-11-09';
-import { initGameEntry, updatePlayerNames } from './gameEntry.js?v=monsta-2026-11-16';
+import { fetchGames, fetchScripts, isDemoMode } from './supabase.js?v=chaotic-2026-12-02';
+import { initGameEntry, updatePlayerNames } from './gameEntry.js?v=chaotic-2026-12-02';
 import { categorizeScript, setScriptCategories } from './config.js?v=monsta-2026-11-16';
-import { filterGames, getFilterOptions } from './leaderboardFilters.mjs?v=monsta-2026-11-16';
+import { filterGames, getFilterOptions } from './leaderboardFilters.mjs?v=chaotic-2026-12-02';
+import { isChaoticScript } from './scriptTraits.mjs?v=chaotic-2026-12-02';
 import SITE_CONFIG from './site-config.js';
-import { localizeChart } from './i18n.mjs?v=monsta-2026-11-16';
+import { localizeChart } from './i18n.mjs?v=chaotic-2026-12-02';
 
 function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -16,6 +17,7 @@ function escapeHtml(value) {
 
 // Global state
 let gameLog = [];
+let scriptsForTraits = [];
 let players = {};
 let leaderboard = [];
 let currentSort = { column: 'rating', ascending: false };
@@ -36,6 +38,7 @@ const leaderboardFilterEls = [gameTypeFilterEl, scriptFilterEl, storytellerFilte
 const resetFiltersBtn = document.getElementById('reset-leaderboard-filters');
 const filterResultCountEl = document.getElementById('filter-result-count');
 const hideUnder10GamesEl = document.getElementById('hide-under-10-games');
+const excludeChaoticEl = document.getElementById('exclude-chaotic-scripts');
 
 // Stats elements
 const totalGamesEl = document.getElementById('total-games');
@@ -72,6 +75,7 @@ async function init() {
         try {
             const scripts = await fetchScripts();
             setScriptCategories(scripts);
+            scriptsForTraits = scripts;
         } catch (e) {
             console.warn('Could not load scripts for categorization:', e);
         }
@@ -161,6 +165,7 @@ async function refreshData() {
         try {
             const scripts = await fetchScripts();
             setScriptCategories(scripts);
+            scriptsForTraits = scripts;
         } catch (e) {
             console.warn('Could not refresh scripts:', e);
         }
@@ -195,7 +200,8 @@ function getFilteredGames() {
         storyteller: getFilterSelection(storytellerFilterEl),
         player: getFilterSelection(playerFilterEl),
         role: getFilterSelection(roleFilterEl),
-    }, categorizeScript);
+        excludeChaotic: !!excludeChaoticEl?.checked,
+    }, categorizeScript, name => isChaoticScript(name, scriptsForTraits));
 }
 
 /**
@@ -627,7 +633,14 @@ function setupEventListeners() {
             applyFilterSearch(filterEl);
         });
         if (hideUnder10GamesEl) hideUnder10GamesEl.checked = false;
+        if (excludeChaoticEl) excludeChaoticEl.checked = false;
         gameRangeInput.value = '';
+        recalcForFilter();
+        updateStatsSummary();
+        renderLeaderboard();
+    });
+
+    excludeChaoticEl?.addEventListener('change', () => {
         recalcForFilter();
         updateStatsSummary();
         renderLeaderboard();

@@ -209,6 +209,10 @@
                     <div class="leaderboard-filter-footer">
                         <p id="filter-result-count" aria-live="polite"></p>
                         <label class="leaderboard-min-games-option">
+                            <input id="exclude-chaotic-scripts" type="checkbox">
+                            <span>Exclude chaotic / luck-based scripts</span>
+                        </label>
+                        <label class="leaderboard-min-games-option">
                             <input id="hide-under-10-games" type="checkbox">
                             <span>Hide players with fewer than 10 games</span>
                         </label>
@@ -467,6 +471,13 @@
                 </select>
             </div>
 
+            <label class="leaderboard-min-games-option">
+                <input type="checkbox" id="new-script-chaotic">
+                <span>Chaotic / luck-based script</span>
+            </label>
+
+            <p id="chaotic-storage-note" hidden>Saving this label requires a database update.</p>
+
             <div class="form-actions">
                 <button id="save-new-script-btn" class="primary-btn">Save Script</button>
                 <p id="new-script-error" class="error-text" style="display: none;"></p>
@@ -482,8 +493,8 @@
     </div>
 
     <!-- Main Application Script -->
-    <script type="module" src="js/app.js?v=player-elo-2026-11-18"></script>
-    <script type="module" src="js/i18n.mjs?v=monsta-2026-11-16"></script>
+    <script type="module" src="js/app.js?v=chaotic-2026-12-02"></script>
+    <script type="module" src="js/i18n.mjs?v=chaotic-2026-12-02"></script>
     <script src="js/settings.js?v=monsta-2026-11-16"></script>
 </body>
 </html>

@@ -7,7 +7,7 @@
 
 import { CHARACTER_ROLE_TYPES } from './config.js?v=monsta-2026-11-16';
 import { translateRole } from './roleTranslations.mjs?v=monsta-2026-11-16';
-import { getLanguage } from './i18n.mjs?v=monsta-2026-11-16';
+import { getLanguage } from './i18n.mjs?v=chaotic-2026-12-02';
 
 // Shared player names list (updated when games are refreshed)
 let playerNames = [];

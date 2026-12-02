@@ -370,7 +370,7 @@ export async function fetchScripts() {
 
 /**
  * Add a new script to the database.
- * @param {Object} scriptData - { name, category }
+ * @param {Object} scriptData - { name, category, is_chaotic }
  * @param {string} code - The edit confirmation code
  * @returns {Promise<Object>} The inserted script
  */
@@ -387,7 +387,8 @@ export async function addScript(scriptData, code) {
         .from('scripts')
         .insert({
             name: scriptData.name,
-            category: scriptData.category
+            category: scriptData.category,
+            ...(scriptData.is_chaotic ? { is_chaotic: true } : {})
         })
         .select()
         .single();

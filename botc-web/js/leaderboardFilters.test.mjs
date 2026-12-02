@@ -174,3 +174,18 @@ test('exclusions canonicalize role spellings and take precedence over includes',
 test('all neutral filters return the full game history', () => {
     assert.deepEqual(filterGames(games, {}, categorizeScript), games);
 });
+
+import {isChaoticScript} from './scriptTraits.mjs';
+
+test('chaotic exclusion combines with existing filters', () => {
+    const classifier = name => isChaoticScript(name, [{name:'Teensyville script',is_chaotic:true}]);
+    assert.deepEqual(filterGames(games, {excludeChaotic:true, player:{include:['Максим']}}, categorizeScript, classifier).map(g=>g.game_id), [1,2]);
+    assert.deepEqual(filterGames(games, {excludeChaotic:false}, categorizeScript, classifier).map(g=>g.game_id), [1,2,3]);
+});
+
+test('shared labels override legacy defaults and unknown scripts are retained', () => {
+    assert.equal(isChaoticScript('  Nobody Fucking Moves  ', []),true);
+    assert.equal(isChaoticScript('Nobody Fucking Moves', [{name:'Nobody Fucking Moves',is_chaotic:false}]),false);
+    assert.equal(isChaoticScript('New script', [{name:'New script',is_chaotic:true}]),true);
+    assert.equal(isChaoticScript('Unknown script', []),false);
+});

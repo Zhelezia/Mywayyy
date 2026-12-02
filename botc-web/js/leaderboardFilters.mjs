@@ -62,7 +62,7 @@ export function getFilterOptions(games) {
  * Return games matching every active filter. Includes use OR by default, or AND
  * for an all-player selection. Any excluded value always rules a game out.
  */
-export function filterGames(games, filters, categorizeScript) {
+export function filterGames(games, filters, categorizeScript, isChaoticScript = () => false) {
     const selections = {
         gameType: normalizeSelection(filters.gameType),
         script: normalizeSelection(filters.script),
@@ -75,7 +75,8 @@ export function filterGames(games, filters, categorizeScript) {
         const gamePlayers = game.players || [];
         const gameRoles = new Set(gamePlayers.flatMap(gamePlayer => [...rolesForPlayer(gamePlayer)].map(roleKey)));
 
-        return matchesSelection(selections.gameType, [categorizeScript(game.game_mode)])
+        return !(filters.excludeChaotic && isChaoticScript(game.game_mode))
+            && matchesSelection(selections.gameType, [categorizeScript(game.game_mode)])
             && matchesSelection(selections.script, game.game_mode ? [game.game_mode] : [])
             && matchesSelection(selections.storyteller, storytellerNames(game.story_teller))
             && matchesSelection(selections.player, gamePlayers.map(gamePlayer => gamePlayer.name).filter(Boolean))

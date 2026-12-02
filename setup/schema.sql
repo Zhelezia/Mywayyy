@@ -30,6 +30,7 @@ CREATE TABLE scripts (
     id SERIAL PRIMARY KEY,
     name TEXT UNIQUE NOT NULL,
     category TEXT DEFAULT 'Normal' CHECK (category IN ('Normal', 'Teensyville')),
+    is_chaotic BOOLEAN NOT NULL DEFAULT false,
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
