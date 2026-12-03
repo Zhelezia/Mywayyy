@@ -294,6 +294,12 @@ function populatePlayerDropdowns() {
  */
 function populateScriptFilterDropdown() {
     const select = document.getElementById('script-filter');
+    const selected = select.value;
+    const fixedOptions = new Set([...select.options]
+        .filter(option => !option.hasAttribute('data-script-option'))
+        .map(option => option.value));
+    select.querySelectorAll('[data-script-option]').forEach(option => option.remove());
+    const excludeChaotic = !!document.getElementById('exclude-chaotic-analytics')?.checked;
     const scriptNames = new Set([
         ...Object.keys(currentAnalytics.scriptStats),
         ...allGames.map(game => game.game_mode).filter(Boolean),
@@ -301,14 +307,16 @@ function populateScriptFilterDropdown() {
     ]);
     const scripts = [...scriptNames].sort((a, b) =>
         a.toLowerCase().localeCompare(b.toLowerCase())
-    );
+    ).filter(script => !excludeChaotic || !isChaoticScript(script, scriptsForTraits));
 
     scripts.forEach(script => {
         const option = document.createElement('option');
+        option.dataset.scriptOption = '';
         option.value = script;
         option.textContent = script || '(Unknown)';
         select.appendChild(option);
     });
+    select.value = scripts.includes(selected) || fixedOptions.has(selected) ? selected : 'All';
 }
 
 // ==========================================
@@ -325,6 +333,7 @@ function onFilterChange() {
     const analyticsGames = getAnalyticsGames();
     currentAnalytics = new StorytellerAnalytics(analyticsGames, storyteller, modifierFilter, gameTypeFilter);
     characterEloRatings = calculateCharacterElo(analyticsGames);
+    populateScriptFilterDropdown();
 
     // Update all displays
     updateSummary();
@@ -361,8 +370,8 @@ function updateChaoticFilterExplanation() {
     const ru = getLanguage() === 'ru';
     note.textContent = names.length
         ? (ru
-            ? `${excluded ? 'Исключены этим фильтром' : 'Сейчас включены'}: ${names.join(', ')}. Они также доступны в фильтре сценариев.`
-            : `${excluded ? 'Excluded by this filter' : 'Currently included'}: ${names.join(', ')}. They are also available in the Script filter.`)
+            ? `${excluded ? 'Исключены этим фильтром' : 'Сейчас включены'}: ${names.join(', ')}. ${excluded ? 'Они скрыты в фильтре сценариев, пока эта опция включена.' : 'Они показаны в фильтре сценариев.'}`
+            : `${excluded ? 'Excluded by this filter' : 'Currently included'}: ${names.join(', ')}. ${excluded ? 'They are hidden from the Script filter until you uncheck this option.' : 'They are shown in the Script filter.'}`)
         : (ru ? 'Сценарии пока не отмечены как хаотичные.' : 'No scripts are currently marked as chaotic.');
 }
 
