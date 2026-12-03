@@ -5,7 +5,8 @@
 import { fetchGames, fetchScripts, isDemoMode } from './supabase.js?v=audit-v2-2026-11-09';
 import { setScriptCategories } from './config.js?v=monsta-2026-11-16';
 import SITE_CONFIG from './site-config.js';
-import { localizeChart, tr, getLanguage } from './i18n.mjs?v=monsta-2026-11-16';
+import { localizeChart, tr, getLanguage } from './i18n.mjs?v=chaotic-default-2026-12-03';
+import { isChaoticScript } from './scriptTraits.mjs?v=chaotic-default-2026-12-03';
 import { characterRoleKey } from './roleNames.mjs?v=monsta-2026-11-16';
 import { gameSeatCount, expectedGoodWinPct, evilTeamLabel } from './gameSize.mjs?v=travellers-2026-11-16';
 import {
@@ -43,6 +44,7 @@ window.addEventListener('botc:languagechange', updateStartingRoleLabels);
 // ==========================================
 
 let allGames = [];
+let scriptsForTraits = [];
 let currentAnalytics = null;
 let characterEloRatings = {};  // Global character ELO ratings
 let currentSortColumn = {};
@@ -85,6 +87,7 @@ async function loadData() {
     // Fetch scripts first so categorizeScript() knows custom categories
     try {
         const scripts = await fetchScripts();
+        scriptsForTraits = scripts;
         setScriptCategories(scripts);
     } catch (e) {
         console.warn('Could not load scripts for categorization:', e);
@@ -93,10 +96,10 @@ async function loadData() {
     allGames = await fetchGames();
 
     // Initialize analytics with all games
-    currentAnalytics = new StorytellerAnalytics(allGames, 'All');
+    currentAnalytics = new StorytellerAnalytics(getAnalyticsGames(), 'All');
 
     // Calculate character ELO ratings (uses all games for global rating)
-    characterEloRatings = calculateCharacterElo(allGames);
+    characterEloRatings = calculateCharacterElo(getAnalyticsGames());
 
     // Populate storyteller dropdown
     populateStorytellerDropdown();
@@ -128,6 +131,7 @@ function setupEventListeners() {
 
     // Storyteller filter
     document.getElementById('storyteller-filter').addEventListener('change', onFilterChange);
+    document.getElementById('exclude-chaotic-analytics')?.addEventListener('change', onFilterChange);
 
     // Game type filter
     document.getElementById('game-type-filter').addEventListener('change', onFilterChange);
@@ -310,7 +314,9 @@ function onFilterChange() {
     const storyteller = document.getElementById('storyteller-filter').value;
     const modifierFilter = document.getElementById('modifier-filter').value;
     const gameTypeFilter = document.getElementById('game-type-filter').value;
-    currentAnalytics = new StorytellerAnalytics(allGames, storyteller, modifierFilter, gameTypeFilter);
+    const analyticsGames = getAnalyticsGames();
+    currentAnalytics = new StorytellerAnalytics(analyticsGames, storyteller, modifierFilter, gameTypeFilter);
+    characterEloRatings = calculateCharacterElo(analyticsGames);
 
     // Update all displays
     updateSummary();
@@ -330,6 +336,13 @@ function onFilterChange() {
 
     // Repopulate player dropdowns for filtered analytics
     repopulatePlayerDropdowns();
+}
+
+function getAnalyticsGames() {
+    const excludeChaotic = document.getElementById('exclude-chaotic-analytics')?.checked;
+    return excludeChaotic
+        ? allGames.filter(game => !isChaoticScript(game.game_mode, scriptsForTraits))
+        : allGames;
 }
 
 /**
@@ -1005,7 +1018,7 @@ function closeScriptDetail() {
  */
 function updateModifiersTab() {
     const storyteller = document.getElementById('storyteller-filter').value;
-    const summary = currentAnalytics.getModifierSummary(allGames, storyteller);
+    const summary = currentAnalytics.getModifierSummary(getAnalyticsGames(), storyteller);
     const noData = document.getElementById('modifiers-no-data');
     const content = document.getElementById('modifiers-content');
 
@@ -1590,3 +1603,4 @@ function closeCharacterDetail() {
         document.body.style.overflow = '';
     }
 }
+
