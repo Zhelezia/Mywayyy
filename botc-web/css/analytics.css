@@ -285,6 +285,7 @@
 
 .analytics-min-games-row {
     display: flex;
+    flex-wrap: wrap;
     justify-content: flex-end;
     margin: 0 0 0.75rem;
 }
@@ -300,6 +301,15 @@
 
 .analytics-min-games-option input {
     accent-color: var(--accent-blue);
+}
+
+.analytics-filter-note {
+    flex-basis: 100%;
+    margin: -0.5rem 0 0;
+    color: var(--text-secondary);
+    font-size: 0.82rem;
+    line-height: 1.45;
+    text-align: right;
 }
 
 .analytics-empty {
@@ -936,4 +946,5 @@
 #storytellers-body tr:hover {
     background: rgba(var(--accent-rgb), 0.1);
 }
+
 
