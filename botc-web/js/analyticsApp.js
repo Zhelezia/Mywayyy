@@ -6,7 +6,7 @@ import { fetchGames, fetchScripts, isDemoMode } from './supabase.js?v=audit-v2-2
 import { setScriptCategories } from './config.js?v=monsta-2026-11-16';
 import SITE_CONFIG from './site-config.js';
 import { localizeChart, tr, getLanguage } from './i18n.mjs?v=chaotic-default-2026-12-03';
-import { isChaoticScript } from './scriptTraits.mjs?v=chaotic-default-2026-12-03';
+import { isChaoticScript, getChaoticScriptNames } from './scriptTraits.mjs?v=chaotic-names-2026-12-03';
 import { characterRoleKey } from './roleNames.mjs?v=monsta-2026-11-16';
 import { gameSeatCount, expectedGoodWinPct, evilTeamLabel } from './gameSize.mjs?v=travellers-2026-11-16';
 import {
@@ -38,6 +38,7 @@ function updateStartingRoleLabels() {
         : 'Expected rates use a simplified model: random daily executions, a skip at four alive, and no character abilities. With 5–6 players, the Demon targets a random living player other than themselves (including the Minion); with 7+, a random good player. Travellers are excluded from game size. Actual results depend on the script, abilities, and players’ decisions.';
 }
 window.addEventListener('botc:languagechange', updateStartingRoleLabels);
+window.addEventListener('botc:languagechange', updateChaoticFilterExplanation);
 
 // ==========================================
 // STATE
@@ -94,6 +95,7 @@ async function loadData() {
     }
 
     allGames = await fetchGames();
+    updateChaoticFilterExplanation();
 
     // Initialize analytics with all games
     currentAnalytics = new StorytellerAnalytics(getAnalyticsGames(), 'All');
@@ -132,6 +134,7 @@ function setupEventListeners() {
     // Storyteller filter
     document.getElementById('storyteller-filter').addEventListener('change', onFilterChange);
     document.getElementById('exclude-chaotic-analytics')?.addEventListener('change', onFilterChange);
+    document.getElementById('exclude-chaotic-analytics')?.addEventListener('change', updateChaoticFilterExplanation);
 
     // Game type filter
     document.getElementById('game-type-filter').addEventListener('change', onFilterChange);
@@ -291,7 +294,12 @@ function populatePlayerDropdowns() {
  */
 function populateScriptFilterDropdown() {
     const select = document.getElementById('script-filter');
-    const scripts = Object.keys(currentAnalytics.scriptStats).sort((a, b) =>
+    const scriptNames = new Set([
+        ...Object.keys(currentAnalytics.scriptStats),
+        ...allGames.map(game => game.game_mode).filter(Boolean),
+        ...scriptsForTraits.map(script => script.name).filter(Boolean),
+    ]);
+    const scripts = [...scriptNames].sort((a, b) =>
         a.toLowerCase().localeCompare(b.toLowerCase())
     );
 
@@ -343,6 +351,19 @@ function getAnalyticsGames() {
     return excludeChaotic
         ? allGames.filter(game => !isChaoticScript(game.game_mode, scriptsForTraits))
         : allGames;
+}
+
+function updateChaoticFilterExplanation() {
+    const note = document.getElementById('chaotic-analytics-note');
+    if (!note) return;
+    const names = getChaoticScriptNames(scriptsForTraits, allGames.map(game => game.game_mode));
+    const excluded = !!document.getElementById('exclude-chaotic-analytics')?.checked;
+    const ru = getLanguage() === 'ru';
+    note.textContent = names.length
+        ? (ru
+            ? `${excluded ? 'Исключены этим фильтром' : 'Сейчас включены'}: ${names.join(', ')}. Они также доступны в фильтре сценариев.`
+            : `${excluded ? 'Excluded by this filter' : 'Currently included'}: ${names.join(', ')}. They are also available in the Script filter.`)
+        : (ru ? 'Сценарии пока не отмечены как хаотичные.' : 'No scripts are currently marked as chaotic.');
 }
 
 /**
