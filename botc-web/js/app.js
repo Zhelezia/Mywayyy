@@ -269,8 +269,8 @@ function setFilterOptions(filterEl, options) {
         name.textContent = option.label;
 
         button.append(mark, name);
-        setFilterOptionState(button, previousStates.get(option.value) || 'neutral');
         optionsEl.appendChild(button);
+        setFilterOptionState(button, previousStates.get(option.value) || 'neutral');
     });
     applyFilterSearch(filterEl);
 }
