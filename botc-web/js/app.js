@@ -215,7 +215,10 @@ function populateLeaderboardFilters() {
         { value: 'Teensyville', label: 'Teensyville' },
     ]);
     const allScriptNames = new Set([...options.scripts, ...scriptsForTraits.map(script => script.name).filter(Boolean)]);
-    setFilterOptions(scriptFilterEl, [...allScriptNames]
+    const visibleScriptNames = [...allScriptNames].filter(name =>
+        !excludeChaoticEl?.checked || !isChaoticScript(name, scriptsForTraits)
+    );
+    setFilterOptions(scriptFilterEl, visibleScriptNames
         .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }))
         .map(value => ({ value, label: value })));
     setFilterOptions(storytellerFilterEl, options.storytellers.map(value => ({ value, label: formatPlayerName(value) })));
@@ -232,8 +235,8 @@ function updateChaoticFilterNote() {
     const ru = getLanguage() === 'ru';
     chaoticFilterNoteEl.textContent = names.length
         ? (ru
-            ? `${excluded ? 'Исключены этим фильтром' : 'Сейчас включены'}: ${names.join(', ')}. Они также доступны в фильтре сценариев.`
-            : `${excluded ? 'Excluded by this filter' : 'Currently included'}: ${names.join(', ')}. They are also available in the Script filter.`)
+            ? `${excluded ? 'Исключены этим фильтром' : 'Сейчас включены'}: ${names.join(', ')}. ${excluded ? 'Они скрыты в фильтре сценариев, пока эта опция включена.' : 'Они показаны в фильтре сценариев.'}`
+            : `${excluded ? 'Excluded by this filter' : 'Currently included'}: ${names.join(', ')}. ${excluded ? 'They are hidden from the Script filter until you uncheck this option.' : 'They are shown in the Script filter.'}`)
         : (ru ? 'Сценарии пока не отмечены как хаотичные.' : 'No scripts are currently marked as chaotic.');
 }
 
@@ -653,6 +656,7 @@ function setupEventListeners() {
         });
         if (hideUnder10GamesEl) hideUnder10GamesEl.checked = false;
         if (excludeChaoticEl) excludeChaoticEl.checked = true;
+        populateLeaderboardFilters();
         gameRangeInput.value = '';
         recalcForFilter();
         updateStatsSummary();
@@ -660,6 +664,7 @@ function setupEventListeners() {
     });
 
     excludeChaoticEl?.addEventListener('change', () => {
+        populateLeaderboardFilters();
         recalcForFilter();
         updateStatsSummary();
         renderLeaderboard();
