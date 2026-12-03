@@ -7,9 +7,9 @@ import { fetchGames, fetchScripts, isDemoMode } from './supabase.js?v=chaotic-20
 import { initGameEntry, updatePlayerNames } from './gameEntry.js?v=chaotic-2026-12-02';
 import { categorizeScript, setScriptCategories } from './config.js?v=monsta-2026-11-16';
 import { filterGames, getFilterOptions } from './leaderboardFilters.mjs?v=chaotic-2026-12-02';
-import { isChaoticScript } from './scriptTraits.mjs?v=chaotic-2026-12-02';
+import { isChaoticScript, getChaoticScriptNames } from './scriptTraits.mjs?v=chaotic-names-2026-12-03';
 import SITE_CONFIG from './site-config.js';
-import { localizeChart } from './i18n.mjs?v=chaotic-default-2026-12-03';
+import { localizeChart, getLanguage } from './i18n.mjs?v=chaotic-default-2026-12-03';
 
 function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -39,6 +39,7 @@ const resetFiltersBtn = document.getElementById('reset-leaderboard-filters');
 const filterResultCountEl = document.getElementById('filter-result-count');
 const hideUnder10GamesEl = document.getElementById('hide-under-10-games');
 const excludeChaoticEl = document.getElementById('exclude-chaotic-scripts');
+const chaoticFilterNoteEl = document.getElementById('chaotic-filter-note');
 
 // Stats elements
 const totalGamesEl = document.getElementById('total-games');
@@ -213,11 +214,27 @@ function populateLeaderboardFilters() {
         { value: 'Normal', label: 'Full scripts' },
         { value: 'Teensyville', label: 'Teensyville' },
     ]);
-    setFilterOptions(scriptFilterEl, options.scripts.map(value => ({ value, label: value })));
+    const allScriptNames = new Set([...options.scripts, ...scriptsForTraits.map(script => script.name).filter(Boolean)]);
+    setFilterOptions(scriptFilterEl, [...allScriptNames]
+        .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }))
+        .map(value => ({ value, label: value })));
     setFilterOptions(storytellerFilterEl, options.storytellers.map(value => ({ value, label: formatPlayerName(value) })));
     setFilterOptions(playerFilterEl, options.players.map(value => ({ value, label: formatPlayerName(value) })));
     setFilterOptions(roleFilterEl, options.roles.map(value => ({ value, label: formatPlayerName(value) })));
+    updateChaoticFilterNote();
     updateFilterSummaries();
+}
+
+function updateChaoticFilterNote() {
+    if (!chaoticFilterNoteEl) return;
+    const names = getChaoticScriptNames(scriptsForTraits, gameLog.map(game => game.game_mode));
+    const excluded = !!excludeChaoticEl?.checked;
+    const ru = getLanguage() === 'ru';
+    chaoticFilterNoteEl.textContent = names.length
+        ? (ru
+            ? `${excluded ? 'Исключены этим фильтром' : 'Сейчас включены'}: ${names.join(', ')}. Они также доступны в фильтре сценариев.`
+            : `${excluded ? 'Excluded by this filter' : 'Currently included'}: ${names.join(', ')}. They are also available in the Script filter.`)
+        : (ru ? 'Сценарии пока не отмечены как хаотичные.' : 'No scripts are currently marked as chaotic.');
 }
 
 function setFilterOptions(filterEl, options) {
@@ -558,6 +575,8 @@ function updateSortIndicators() {
  * Set up event listeners
  */
 function setupEventListeners() {
+    window.addEventListener('botc:languagechange', updateChaoticFilterNote);
+    excludeChaoticEl?.addEventListener('change', updateChaoticFilterNote);
     window.addEventListener('botc:languagechange', () => leaderboardFilterEls.forEach(applyFilterSearch));
     // Game range input
     gameRangeInput.addEventListener('input', () => {
