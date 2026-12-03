@@ -208,10 +208,13 @@
                     </div>
                     <div class="leaderboard-filter-footer">
                         <p id="filter-result-count" aria-live="polite"></p>
-                        <label class="leaderboard-min-games-option">
-                            <input id="exclude-chaotic-scripts" type="checkbox" checked>
-                            <span>Exclude chaotic / luck-based scripts</span>
-                        </label>
+                        <div class="chaotic-filter-info">
+                            <label class="leaderboard-min-games-option">
+                                <input id="exclude-chaotic-scripts" type="checkbox" checked>
+                                <span>Exclude chaotic / luck-based scripts</span>
+                            </label>
+                            <p id="chaotic-filter-note" class="chaotic-filter-note" data-i18n-skip></p>
+                        </div>
                         <label class="leaderboard-min-games-option">
                             <input id="hide-under-10-games" type="checkbox">
                             <span>Hide players with fewer than 10 games</span>
@@ -493,7 +496,7 @@
     </div>
 
     <!-- Main Application Script -->
-    <script type="module" src="js/app.js?v=chaotic-default-2026-12-03"></script>
+    <script type="module" src="js/app.js?v=chaotic-names-2026-12-03"></script>
     <script type="module" src="js/i18n.mjs?v=chaotic-default-2026-12-03"></script>
     <script src="js/settings.js?v=monsta-2026-11-16"></script>
 </body>
