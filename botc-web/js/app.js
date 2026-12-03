@@ -9,7 +9,7 @@ import { categorizeScript, setScriptCategories } from './config.js?v=monsta-2026
 import { filterGames, getFilterOptions } from './leaderboardFilters.mjs?v=chaotic-2026-12-02';
 import { isChaoticScript, getChaoticScriptNames } from './scriptTraits.mjs?v=chaotic-names-2026-12-03';
 import SITE_CONFIG from './site-config.js';
-import { localizeChart, getLanguage } from './i18n.mjs?v=chaotic-default-2026-12-03';
+import { localizeChart, getLanguage } from './i18n.mjs?v=newcomer20-2026-12-03';
 
 function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -37,7 +37,7 @@ const roleFilterEl = document.getElementById('role-filter');
 const leaderboardFilterEls = [gameTypeFilterEl, scriptFilterEl, storytellerFilterEl, playerFilterEl, roleFilterEl].filter(Boolean);
 const resetFiltersBtn = document.getElementById('reset-leaderboard-filters');
 const filterResultCountEl = document.getElementById('filter-result-count');
-const hideUnder10GamesEl = document.getElementById('hide-under-10-games');
+const hideUnder20GamesEl = document.getElementById('hide-under-20-games');
 const excludeChaoticEl = document.getElementById('exclude-chaotic-scripts');
 const chaoticFilterNoteEl = document.getElementById('chaotic-filter-note');
 
@@ -215,16 +215,14 @@ function populateLeaderboardFilters() {
         { value: 'Teensyville', label: 'Teensyville' },
     ]);
     const allScriptNames = new Set([...options.scripts, ...scriptsForTraits.map(script => script.name).filter(Boolean)]);
-    const visibleScriptNames = [...allScriptNames].filter(name =>
-        !excludeChaoticEl?.checked || !isChaoticScript(name, scriptsForTraits)
-    );
-    setFilterOptions(scriptFilterEl, visibleScriptNames
+    setFilterOptions(scriptFilterEl, [...allScriptNames]
         .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }))
         .map(value => ({ value, label: value })));
     setFilterOptions(storytellerFilterEl, options.storytellers.map(value => ({ value, label: formatPlayerName(value) })));
     setFilterOptions(playerFilterEl, options.players.map(value => ({ value, label: formatPlayerName(value) })));
     setFilterOptions(roleFilterEl, options.roles.map(value => ({ value, label: formatPlayerName(value) })));
     updateChaoticFilterNote();
+    updateNewcomerFilterNote();
     updateFilterSummaries();
 }
 
@@ -235,9 +233,17 @@ function updateChaoticFilterNote() {
     const ru = getLanguage() === 'ru';
     chaoticFilterNoteEl.textContent = names.length
         ? (ru
-            ? `${excluded ? 'Исключены этим фильтром' : 'Сейчас включены'}: ${names.join(', ')}. ${excluded ? 'Они скрыты в фильтре сценариев, пока эта опция включена.' : 'Они показаны в фильтре сценариев.'}`
-            : `${excluded ? 'Excluded by this filter' : 'Currently included'}: ${names.join(', ')}. ${excluded ? 'They are hidden from the Script filter until you uncheck this option.' : 'They are shown in the Script filter.'}`)
+            ? `${excluded ? 'Исключены этим фильтром и отмечены ✕ в фильтре сценариев' : 'Сейчас включены'}: ${names.join(', ')}.`
+            : `${excluded ? 'Excluded by this filter and marked ✕ in the Script filter' : 'Currently included'}: ${names.join(', ')}.`)
         : (ru ? 'Сценарии пока не отмечены как хаотичные.' : 'No scripts are currently marked as chaotic.');
+}
+
+function updateNewcomerFilterNote() {
+    const note = document.getElementById('leaderboard-newcomer-note');
+    if (!note) return;
+    note.textContent = getLanguage() === 'ru'
+        ? 'Игроки с 4 или менее записанными играми всегда скрыты. Флажок дополнительно скрывает игроков с менее чем 20 играми.'
+        : 'Players with 4 or fewer tracked games are always hidden. The checkbox also hides players with fewer than 20 games.';
 }
 
 function setFilterOptions(filterEl, options) {
@@ -245,7 +251,7 @@ function setFilterOptions(filterEl, options) {
     if (!optionsEl) return;
 
     const previousStates = new Map([...optionsEl.querySelectorAll('[data-filter-value]')]
-        .map(option => [option.dataset.filterValue, option.dataset.filterState]));
+        .map(option => [option.dataset.filterValue, option.dataset.manualFilterState || option.dataset.filterState]));
     optionsEl.replaceChildren();
     options.forEach(option => {
         const button = document.createElement('button');
@@ -275,11 +281,20 @@ function setFilterOptionState(optionEl, state) {
         include: { mark: '✓', label: 'Included', next: 'exclude' },
         exclude: { mark: '✕', label: 'Excluded', next: 'clear' },
     };
-    const current = states[state] || states.neutral;
-    optionEl.dataset.filterState = states[state] ? state : 'neutral';
+    const manualState = states[state] ? state : 'neutral';
+    optionEl.dataset.manualFilterState = manualState;
+    const autoExcluded = optionEl.closest('#script-filter')
+        && !!excludeChaoticEl?.checked
+        && isChaoticScript(optionEl.dataset.filterValue, scriptsForTraits);
+    const effectiveState = autoExcluded ? 'exclude' : manualState;
+    const current = states[effectiveState];
+    optionEl.dataset.filterState = effectiveState;
+    optionEl.disabled = !!autoExcluded;
     optionEl.querySelector('.filter-option-mark').textContent = current.mark;
     const label = optionEl.dataset.filterLabel || optionEl.querySelector('.filter-option-name').textContent;
-    const description = `${label}: ${current.label}. Click to ${current.next}.`;
+    const description = autoExcluded
+        ? `${label}: Excluded by the chaotic scripts filter. Turn off that filter to edit this option.`
+        : `${label}: ${current.label}. Click to ${current.next}.`;
     optionEl.setAttribute('aria-label', description);
     optionEl.title = description;
 }
@@ -334,7 +349,16 @@ function updateFilterResultCount() {
 }
 
 function getVisibleLeaderboard() {
-    const visible = leaderboard.filter(player => !hideUnder10GamesEl?.checked || player.gamesPlayed >= 10);
+    const trackedCounts = new Map();
+    for (const game of gameLog) {
+        for (const name of new Set((game.players || []).map(player => player.name).filter(Boolean))) {
+            trackedCounts.set(name, (trackedCounts.get(name) || 0) + 1);
+        }
+    }
+    const visible = leaderboard.filter(player => {
+        const trackedGames = trackedCounts.get(player.name) || 0;
+        return trackedGames >= 5 && (!hideUnder20GamesEl?.checked || trackedGames >= 20);
+    });
     const ratingOrder = [...visible].sort((a, b) => b.rating - a.rating);
     const rankByName = new Map(ratingOrder.map((player, index) => [player.name, index + 1]));
     return visible.map(player => ({ ...player, rank: rankByName.get(player.name) }));
@@ -346,7 +370,7 @@ function getVisibleLeaderboard() {
 function recalcForFilter() {
     const filteredGames = getFilteredGames();
     players = recalcAll(filteredGames, gameLog);
-    leaderboard = getLeaderboard(players);
+    leaderboard = getLeaderboard(players, 1);
     updateFilterSummaries();
     updateFilterResultCount();
 }
@@ -491,9 +515,10 @@ function renderLeaderboard() {
         const cell = document.createElement('td');
         cell.colSpan = 8;
         cell.className = 'leaderboard-empty';
-        cell.textContent = hideUnder10GamesEl?.checked
-            ? 'No players have 10 or more games in this selection'
-            : 'No players match the selected games';
+        const ru = getLanguage() === 'ru';
+        cell.textContent = hideUnder20GamesEl?.checked
+            ? (ru ? 'Нет игроков с 20 или более записанными играми в выбранных играх.' : 'No players with 20 or more tracked games match this selection.')
+            : (ru ? 'Нет игроков с 5 или более записанными играми в выбранных играх.' : 'No players with 5 or more tracked games match this selection.');
         row.appendChild(cell);
         tableBodyEl.appendChild(row);
     }
@@ -579,6 +604,7 @@ function updateSortIndicators() {
  */
 function setupEventListeners() {
     window.addEventListener('botc:languagechange', updateChaoticFilterNote);
+    window.addEventListener('botc:languagechange', updateNewcomerFilterNote);
     excludeChaoticEl?.addEventListener('change', updateChaoticFilterNote);
     window.addEventListener('botc:languagechange', () => leaderboardFilterEls.forEach(applyFilterSearch));
     // Game range input
@@ -614,7 +640,7 @@ function setupEventListeners() {
             } else {
                 filterEl.querySelectorAll('[data-filter-value]').forEach(optionEl => {
                     if (action === 'clear') setFilterOptionState(optionEl, 'neutral');
-                    else if (!optionEl.hidden) setFilterOptionState(optionEl, action === 'include-visible' ? 'include' : 'exclude');
+                    else if (!optionEl.hidden && !optionEl.disabled) setFilterOptionState(optionEl, action === 'include-visible' ? 'include' : 'exclude');
                 });
             }
 
@@ -654,7 +680,7 @@ function setupEventListeners() {
             filterEl.open = false;
             applyFilterSearch(filterEl);
         });
-        if (hideUnder10GamesEl) hideUnder10GamesEl.checked = false;
+        if (hideUnder20GamesEl) hideUnder20GamesEl.checked = false;
         if (excludeChaoticEl) excludeChaoticEl.checked = true;
         populateLeaderboardFilters();
         gameRangeInput.value = '';
@@ -670,7 +696,7 @@ function setupEventListeners() {
         renderLeaderboard();
     });
 
-    hideUnder10GamesEl?.addEventListener('change', () => {
+    hideUnder20GamesEl?.addEventListener('change', () => {
         updateFilterResultCount();
         renderLeaderboard();
     });
