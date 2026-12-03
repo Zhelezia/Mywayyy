@@ -672,6 +672,7 @@ html[data-colorblind="true"] .win-bar-evil { background: rgba(249, 115, 22, 0.35
 
 .leaderboard-filter-footer {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
@@ -695,6 +696,20 @@ html[data-colorblind="true"] .win-bar-evil { background: rgba(249, 115, 22, 0.35
 
 .leaderboard-min-games-option input {
     accent-color: var(--accent-blue);
+}
+
+.chaotic-filter-info {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-width: 440px;
+}
+
+.chaotic-filter-note {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 0.78rem;
+    line-height: 1.4;
 }
 
 .leaderboard-empty {
@@ -1657,3 +1672,4 @@ footer a:hover {
 .autocomplete-item .ac-role-type.townsfolk { color: var(--accent-good); }
 .autocomplete-item .ac-role-type.outsiders { color: var(--accent-blue); }
 .autocomplete-item .ac-role-type.travellers { color: var(--accent-purple); }
+
