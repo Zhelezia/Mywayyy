@@ -5,7 +5,7 @@
 import { fetchGames, fetchScripts, isDemoMode } from './supabase.js?v=audit-v2-2026-11-09';
 import { setScriptCategories } from './config.js?v=monsta-2026-11-16';
 import SITE_CONFIG from './site-config.js';
-import { localizeChart, tr, getLanguage } from './i18n.mjs?v=chaotic-default-2026-12-03';
+import { localizeChart, tr, getLanguage } from './i18n.mjs?v=newcomer20-2026-12-03';
 import { isChaoticScript, getChaoticScriptNames } from './scriptTraits.mjs?v=chaotic-names-2026-12-03';
 import { characterRoleKey } from './roleNames.mjs?v=monsta-2026-11-16';
 import { gameSeatCount, expectedGoodWinPct, evilTeamLabel } from './gameSize.mjs?v=travellers-2026-11-16';
@@ -299,7 +299,6 @@ function populateScriptFilterDropdown() {
         .filter(option => !option.hasAttribute('data-script-option'))
         .map(option => option.value));
     select.querySelectorAll('[data-script-option]').forEach(option => option.remove());
-    const excludeChaotic = !!document.getElementById('exclude-chaotic-analytics')?.checked;
     const scriptNames = new Set([
         ...Object.keys(currentAnalytics.scriptStats),
         ...allGames.map(game => game.game_mode).filter(Boolean),
@@ -307,7 +306,7 @@ function populateScriptFilterDropdown() {
     ]);
     const scripts = [...scriptNames].sort((a, b) =>
         a.toLowerCase().localeCompare(b.toLowerCase())
-    ).filter(script => !excludeChaotic || !isChaoticScript(script, scriptsForTraits));
+    );
 
     scripts.forEach(script => {
         const option = document.createElement('option');
@@ -370,8 +369,8 @@ function updateChaoticFilterExplanation() {
     const ru = getLanguage() === 'ru';
     note.textContent = names.length
         ? (ru
-            ? `${excluded ? 'Исключены этим фильтром' : 'Сейчас включены'}: ${names.join(', ')}. ${excluded ? 'Они скрыты в фильтре сценариев, пока эта опция включена.' : 'Они показаны в фильтре сценариев.'}`
-            : `${excluded ? 'Excluded by this filter' : 'Currently included'}: ${names.join(', ')}. ${excluded ? 'They are hidden from the Script filter until you uncheck this option.' : 'They are shown in the Script filter.'}`)
+            ? `${excluded ? 'Исключены из статистики и отмечены ✕ в фильтре сценариев рейтинга' : 'Сейчас включены'}: ${names.join(', ')}.`
+            : `${excluded ? 'Excluded from analytics and marked ✕ in the leaderboard Script filter' : 'Currently included'}: ${names.join(', ')}.`)
         : (ru ? 'Сценарии пока не отмечены как хаотичные.' : 'No scripts are currently marked as chaotic.');
 }
 
