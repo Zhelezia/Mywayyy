@@ -9,7 +9,7 @@ import { categorizeScript, setScriptCategories } from './config.js?v=monsta-2026
 import { filterGames, getFilterOptions } from './leaderboardFilters.mjs?v=chaotic-2026-12-02';
 import { isChaoticScript } from './scriptTraits.mjs?v=chaotic-2026-12-02';
 import SITE_CONFIG from './site-config.js';
-import { localizeChart } from './i18n.mjs?v=chaotic-2026-12-02';
+import { localizeChart } from './i18n.mjs?v=chaotic-default-2026-12-03';
 
 function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -633,7 +633,7 @@ function setupEventListeners() {
             applyFilterSearch(filterEl);
         });
         if (hideUnder10GamesEl) hideUnder10GamesEl.checked = false;
-        if (excludeChaoticEl) excludeChaoticEl.checked = false;
+        if (excludeChaoticEl) excludeChaoticEl.checked = true;
         gameRangeInput.value = '';
         recalcForFilter();
         updateStatsSummary();
@@ -852,3 +852,4 @@ function renderRatingChart(player, container) {
 
 // Initialize app when DOM is ready
 document.addEventListener('DOMContentLoaded', init);
+
