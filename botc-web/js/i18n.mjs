@@ -22,7 +22,7 @@ const dictionary = {
     'Exclude chaotic / luck-based scripts':'Исключить хаотичные и зависящие от удачи сценарии',
     'Chaotic / luck-based script':'Хаотичный или зависящий от удачи сценарий',
     'Saving this label requires a database update.':'Чтобы сохранять эту отметку, нужно обновить базу данных.',
-    'Hide players with fewer than 10 games':'Скрыть игроков с менее чем 10 играми', 'Reset filters':'Сбросить фильтры',
+    'Hide players with fewer than 20 games':'Скрыть игроков с менее чем 20 играми', 'Reset filters':'Сбросить фильтры',
     'Combine filters to narrow the games. ✓ includes matches; ✕ always excludes matches; an empty square ignores that option. The player selector applies to checked players. Everyone in matching games is ranked.':'Объединяйте фильтры: ✓ включает совпадения, ✕ исключает, пустая клетка не учитывается. В рейтинге остаются все участники подходящих игр.',
     'Rank':'Место', 'Name':'Имя', 'Rating':'Рейтинг', 'Delta':'Изменение', 'Overall Win %':'Победы, всего %',
     'Good Win %':'Победы добра %', 'Evil Win %':'Победы зла %', 'Good Wins':'Победы добра',
@@ -279,3 +279,4 @@ if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initialize, { once: true });
     else initialize();
 }
+
