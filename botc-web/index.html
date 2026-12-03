@@ -216,12 +216,13 @@
                             <p id="chaotic-filter-note" class="chaotic-filter-note" data-i18n-skip></p>
                         </div>
                         <label class="leaderboard-min-games-option">
-                            <input id="hide-under-10-games" type="checkbox">
-                            <span>Hide players with fewer than 10 games</span>
+                            <input id="hide-under-20-games" type="checkbox">
+                            <span>Hide players with fewer than 20 games</span>
                         </label>
                         <button class="secondary" id="reset-leaderboard-filters" type="button">Reset filters</button>
                     </div>
                     <p class="filter-help">Combine filters to narrow the games. ✓ includes matches; ✕ always excludes matches; an empty square ignores that option. The player selector applies to checked players. Everyone in matching games is ranked.</p>
+                    <p id="leaderboard-newcomer-note" class="filter-help" data-i18n-skip></p>
                 </div>
 
                 <table class="leaderboard-table">
@@ -497,7 +498,7 @@
 
     <!-- Main Application Script -->
     <script type="module" src="js/app.js?v=chaotic-hide-2026-12-03"></script>
-    <script type="module" src="js/i18n.mjs?v=chaotic-default-2026-12-03"></script>
+    <script type="module" src="js/i18n.mjs?v=newcomer20-2026-12-03"></script>
     <script src="js/settings.js?v=monsta-2026-11-16"></script>
 </body>
 </html>
