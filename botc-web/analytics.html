@@ -79,6 +79,7 @@
             <p>Game Statistics & Player Analysis</p>
             <nav class="header-nav">
                 <a href="index.html">Leaderboard</a>
+                <a href="players.html">Player Stats</a>
                 <a href="analytics.html" class="active">Analytics</a>
                 <a href="games.html">Games</a>
             </nav>
@@ -138,7 +139,6 @@
             <div class="analytics-tabs">
                 <button class="tab-btn active" data-tab="scripts">Scripts</button>
                 <button class="tab-btn" data-tab="characters">Characters</button>
-                <button class="tab-btn" data-tab="players">Players</button>
                 <button class="tab-btn" data-tab="head-to-head">Head-to-Head</button>
                 <button class="tab-btn" data-tab="modifiers">Modifiers</button>
                 <button class="tab-btn" data-tab="game-size">Game Size</button>
@@ -219,75 +219,6 @@
                         <tbody id="characters-body">
                         </tbody>
                     </table>
-                </div>
-            </div>
-
-            <!-- Players Tab -->
-            <div id="players-tab" class="tab-content">
-                <div class="player-filters">
-                    <label for="player-select">Select Player:</label>
-                    <select id="player-select">
-                        <option value="">-- Choose a player --</option>
-                    </select>
-                </div>
-
-                <div id="player-stats-container" style="display: none;">
-                    <div class="player-summary">
-                        <div class="player-stat-card">
-                            <div class="stat-value" id="player-win-pct">0%</div>
-                            <div class="stat-label">Overall Win %</div>
-                        </div>
-                        <div class="player-stat-card good">
-                            <div class="stat-value" id="player-good-pct">0%</div>
-                            <div class="stat-label">Good Win %</div>
-                            <div class="stat-detail" id="player-good-games">0 games</div>
-                        </div>
-                        <div class="player-stat-card evil">
-                            <div class="stat-value" id="player-evil-pct">0%</div>
-                            <div class="stat-label">Evil Win %</div>
-                            <div class="stat-detail" id="player-evil-games">0 games</div>
-                        </div>
-                        <div class="player-stat-card">
-                            <div class="stat-value" id="player-total-games">0</div>
-                            <div class="stat-label">Total Games</div>
-                        </div>
-                    </div>
-
-                    <h3>Per-Script Breakdown</h3>
-                    <div class="table-container">
-                        <table class="analytics-table" id="player-scripts-table">
-                            <thead>
-                                <tr>
-                                    <th data-sort="script">Script</th>
-                                    <th data-sort="win_pct">Win %</th>
-                                    <th data-sort="games">Games</th>
-                                    <th data-sort="good_pct">Good Win %</th>
-                                    <th data-sort="good_games">Good Games</th>
-                                    <th data-sort="evil_pct">Evil Win %</th>
-                                    <th data-sort="evil_games">Evil Games</th>
-                                </tr>
-                            </thead>
-                            <tbody id="player-scripts-body">
-                            </tbody>
-                        </table>
-                    </div>
-
-                    <h3 id="starting-roles-heading" data-i18n-skip>Starting Roles</h3>
-                    <div class="table-container">
-                        <table class="analytics-table" id="player-roles-table">
-                            <thead>
-                                <tr>
-                                    <th data-sort="role">Role</th>
-                                    <th data-sort="role_type">Type</th>
-                                    <th data-sort="win_pct">Win %</th>
-                                    <th data-sort="wins">Wins</th>
-                                    <th data-sort="games">Games</th>
-                                </tr>
-                            </thead>
-                            <tbody id="player-roles-body">
-                            </tbody>
-                        </table>
-                    </div>
                 </div>
             </div>
 
@@ -728,8 +659,8 @@
     </div>
 
     <!-- Main Application Script -->
-    <script type="module" src="js/analyticsApp.js?v=chaotic-hide-2026-12-03"></script>
-    <script type="module" src="js/i18n.mjs?v=newcomer20-2026-12-03"></script>
+    <script type="module" src="js/analyticsApp.js?v=player-stats-2026-12-06"></script>
+    <script type="module" src="js/i18n.mjs?v=player-stats-2026-12-06"></script>
     <script src="js/settings.js?v=monsta-2026-11-16"></script>
 </body>
 </html>

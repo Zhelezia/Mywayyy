@@ -1,6 +1,6 @@
 import { fetchGames } from './supabase.js?v=audit-v2-2026-11-09';
-import { getLanguage, tr } from './i18n.mjs?v=monsta-2026-11-16';
-import { translateRole } from './roleTranslations.mjs?v=monsta-2026-11-16';
+import { getLanguage, tr } from './i18n.mjs?v=player-stats-2026-12-06';
+import { translateRole } from './roleTranslations.mjs?v=player-stats-2026-12-06';
 
 const $ = id => document.getElementById(id);
 let games = [];

@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BOTC Player Stats</title>
+    <meta name="description" content="Personal player statistics and played official characters for Blood on the Clocktower">
+
+    <!-- Styles -->
+    <link rel="stylesheet" href="css/styles.css?v=simultaneous-role-elo-2026-11-09">
+    <link rel="stylesheet" href="css/analytics.css?v=min-5-analytics-2026-11-09">
+    <link rel="stylesheet" href="css/players.css?v=player-stats-2026-12-06b">
+    <link rel="stylesheet" href="css/i18n.css?v=monsta-2026-11-16">
+
+    <!-- Loading watchdog -->
+    <script>
+    (function () {
+        var capturedError = null;
+        window.addEventListener('error', function (e) {
+            if (!capturedError && e) {
+                var file = e.filename ? e.filename.split('/').pop() : '';
+                capturedError = (e.message || 'Script error') + (file ? ' (in ' + file + ')' : '');
+            }
+        }, true);
+
+        function isHidden(el) {
+            return !el || getComputedStyle(el).display === 'none';
+        }
+
+        window.addEventListener('DOMContentLoaded', function () {
+            setTimeout(function () {
+                var loading = document.getElementById('loading');
+                var content = document.getElementById('content');
+                var errorEl = document.getElementById('error');
+                var stuck = loading && !isHidden(loading) && isHidden(content) && isHidden(errorEl);
+                if (!stuck) return;
+
+                var detected = capturedError
+                    ? '<p style="margin:12px 0;padding:10px 14px;background:rgba(220,38,38,0.15);border:1px solid rgba(220,38,38,0.4);border-radius:6px;color:#fca5a5;font-family:monospace;font-size:0.85rem;word-break:break-word;">Detected error: ' + capturedError + '</p>'
+                    : '';
+
+                loading.className = '';
+                loading.style.display = 'block';
+                loading.style.maxWidth = '640px';
+                loading.style.margin = '40px auto';
+                loading.style.padding = '24px 28px';
+                loading.style.background = '#16213e';
+                loading.style.border = '1px solid #2d3748';
+                loading.style.borderRadius = '10px';
+                loading.style.color = '#eaeaea';
+                loading.style.lineHeight = '1.6';
+                loading.innerHTML =
+                    '<h2 style="margin:0 0 8px;color:#f87171;">Site failed to load</h2>' +
+                    '<p style="margin:0 0 12px;color:#a0a0a0;">The app didn\'t start. Please check your connection or reload.</p>' +
+                    detected +
+                    '<button onclick="location.reload()" style="padding:8px 18px;border:none;border-radius:6px;background:#60a5fa;color:#fff;font-weight:600;cursor:pointer;">Reload</button>';
+            }, 12000);
+        });
+    })();
+    </script>
+</head>
+<body>
+    <div class="container players-container">
+        <!-- Header -->
+        <header>
+            <h1>BOTC Player Stats</h1>
+            <p>Personal Statistics & Played Characters</p>
+            <nav class="header-nav">
+                <a href="index.html">Leaderboard</a>
+                <a href="players.html" class="active">Player Stats</a>
+                <a href="analytics.html">Analytics</a>
+                <a href="games.html">Games</a>
+            </nav>
+        </header>
+
+        <!-- Loading State -->
+        <div id="loading" class="loading">
+            <div class="spinner"></div>
+        </div>
+
+        <!-- Error State -->
+        <div id="error" class="error-message" style="display: none;">
+            <p class="error-text">Failed to load data</p>
+            <button onclick="location.reload()">Retry</button>
+        </div>
+
+        <!-- Main Content -->
+        <div id="content" style="display: none;">
+            <!-- Player Selector & Filters -->
+            <div class="filter-bar players-filter-bar">
+                <div class="player-picker-group">
+                    <label for="player-select">Select Player:</label>
+                    <select id="player-select">
+                        <option value="">-- Choose a player --</option>
+                    </select>
+                    <button type="button" id="copy-player-link" class="share-link-btn" hidden>Share link</button>
+                </div>
+
+                <div class="players-secondary-filters">
+                    <label for="storyteller-filter">Storyteller:</label>
+                    <select id="storyteller-filter">
+                        <option value="All">All Games</option>
+                    </select>
+
+                    <label for="game-type-filter">Game Type:</label>
+                    <select id="game-type-filter">
+                        <option value="all">All Games</option>
+                        <option value="normal">Normal Only</option>
+                        <option value="teensyville">Teensyville Only</option>
+                    </select>
+
+                    <label for="modifier-filter">Modifiers:</label>
+                    <select id="modifier-filter">
+                        <option value="all">All Games</option>
+                        <option value="none">No Modifiers</option>
+                        <option value="any">Has Any Modifier</option>
+                        <option value="fabled">Has Fabled</option>
+                        <option value="lorics">Has Lorics</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="analytics-min-games-row">
+                <label class="analytics-min-games-option">
+                    <input type="checkbox" id="exclude-chaotic-analytics" checked>
+                    Exclude chaotic / luck-based scripts
+                </label>
+                <p id="chaotic-analytics-note" class="analytics-filter-note" data-i18n-skip></p>
+            </div>
+
+            <!-- Empty prompt shown when no player is selected -->
+            <p id="player-empty-prompt" class="player-empty-prompt">
+                Select a player to view their personal stats and character collection.
+            </p>
+
+            <!-- Player Summary Cards (visible when a player is selected) -->
+            <div id="player-summary-section" style="display: none;">
+                <div class="player-summary player-summary-five">
+                    <div class="player-stat-card">
+                        <div class="stat-value" id="player-win-pct">0%</div>
+                        <div class="stat-label">Overall Win %</div>
+                    </div>
+                    <div class="player-stat-card good">
+                        <div class="stat-value" id="player-good-pct">0%</div>
+                        <div class="stat-label">Good Win %</div>
+                        <div class="stat-detail" id="player-good-games">0 games</div>
+                    </div>
+                    <div class="player-stat-card evil">
+                        <div class="stat-value" id="player-evil-pct">0%</div>
+                        <div class="stat-label">Evil Win %</div>
+                        <div class="stat-detail" id="player-evil-games">0 games</div>
+                    </div>
+                    <div class="player-stat-card">
+                        <div class="stat-value" id="player-total-games">0</div>
+                        <div class="stat-label">Total Games</div>
+                    </div>
+                    <div class="player-stat-card characters-card">
+                        <div class="stat-value" id="player-chars-played">0/156</div>
+                        <div class="stat-label">Characters Played</div>
+                        <div class="stat-detail" id="player-chars-pct">0%</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Played Official Characters Panel (Clocktracker-style) -->
+            <section class="played-characters-panel" aria-labelledby="played-characters-heading">
+                <div class="played-characters-header">
+                    <h2 id="played-characters-heading">Played Characters</h2>
+                    <p id="played-characters-subtitle" class="played-characters-subtitle" data-i18n-skip></p>
+                    <div class="played-characters-sort" role="group" aria-label="Sort characters">
+                        <button type="button" class="sort-toggle-btn active" data-char-sort="edition">By edition</button>
+                        <button type="button" class="sort-toggle-btn" data-char-sort="alphabetical">Alphabetical</button>
+                        <button type="button" class="sort-toggle-btn" data-char-sort="plays">Most plays</button>
+                        <button type="button" class="sort-toggle-btn" data-char-sort="winrate">Highest win rate</button>
+                    </div>
+                </div>
+
+                <div id="played-characters-grid" class="played-characters-grid" data-i18n-skip></div>
+
+                <p id="fan-content-disclaimer" class="fan-content-disclaimer" data-i18n-skip></p>
+            </section>
+
+            <!-- Detailed Tables (visible when a player is selected) -->
+            <div id="player-tables-container" class="player-tables-section" style="display: none;">
+                <h3>Per-Script Breakdown</h3>
+                <div class="table-container">
+                    <table class="analytics-table" id="player-scripts-table">
+                        <thead>
+                            <tr>
+                                <th data-sort="script">Script</th>
+                                <th data-sort="win_pct">Win %</th>
+                                <th data-sort="games">Games</th>
+                                <th data-sort="good_pct">Good Win %</th>
+                                <th data-sort="good_games">Good Games</th>
+                                <th data-sort="evil_pct">Evil Win %</th>
+                                <th data-sort="evil_games">Evil Games</th>
+                            </tr>
+                        </thead>
+                        <tbody id="player-scripts-body"></tbody>
+                    </table>
+                </div>
+
+                <h3 id="starting-roles-heading" data-i18n-skip>Starting Roles</h3>
+                <div class="table-container">
+                    <table class="analytics-table" id="player-roles-table">
+                        <thead>
+                            <tr>
+                                <th data-sort="role">Role</th>
+                                <th data-sort="role_type">Type</th>
+                                <th data-sort="win_pct">Win %</th>
+                                <th data-sort="wins">Wins</th>
+                                <th data-sort="games">Games</th>
+                            </tr>
+                        </thead>
+                        <tbody id="player-roles-body"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <footer>
+            <p>
+                Data tracked with love for the Town.
+                <br>
+                <a href="https://github.com/RossFW/botc-stats" target="_blank" rel="noopener">View on GitHub</a>
+            </p>
+        </footer>
+    </div>
+
+    <!-- Floating tooltip for character tokens -->
+    <div id="char-token-tooltip" class="char-token-tooltip" role="tooltip" hidden data-i18n-skip></div>
+
+    <!-- Game History Modal -->
+    <div class="modal-overlay" id="script-detail-modal">
+        <div class="modal character-detail-modal">
+            <button class="modal-close">&times;</button>
+
+            <div class="char-detail-header">
+                <h2 id="script-detail-name">Game History</h2>
+                <span class="role-type-badge" id="script-detail-category">Games</span>
+            </div>
+
+            <div class="char-detail-section">
+                <h3>Game History</h3>
+                <div class="table-container">
+                    <table class="analytics-table" id="script-detail-games-table">
+                        <thead>
+                            <tr>
+                                <th>Game</th>
+                                <th>Date</th>
+                                <th>Winner</th>
+                                <th>Storyteller</th>
+                                <th>Modifiers</th>
+                            </tr>
+                        </thead>
+                        <tbody id="script-detail-games-body"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Game Detail Modal -->
+    <div class="modal-overlay" id="game-detail-modal">
+        <div class="modal character-detail-modal">
+            <button class="modal-close">&times;</button>
+
+            <div class="char-detail-header">
+                <h2 id="game-detail-title">Game #1</h2>
+                <span class="role-type-badge" id="game-detail-script">Script</span>
+            </div>
+
+            <div class="char-detail-summary">
+                <div class="char-stat-card">
+                    <div class="stat-value" id="game-detail-date">-</div>
+                    <div class="stat-label">Date</div>
+                </div>
+                <div class="char-stat-card">
+                    <div class="stat-value" id="game-detail-winner">-</div>
+                    <div class="stat-label">Winner</div>
+                </div>
+                <div class="char-stat-card">
+                    <div class="stat-value" id="game-detail-st">-</div>
+                    <div class="stat-label">Storyteller</div>
+                </div>
+            </div>
+
+            <div id="game-detail-modifiers" class="char-detail-section" style="display:none;">
+                <h3>Modifiers</h3>
+                <div id="game-detail-mod-list" class="char-players-list"></div>
+            </div>
+
+            <div class="game-detail-teams">
+                <div class="char-detail-section">
+                    <h3 class="good-text">Good Team</h3>
+                    <div class="table-container">
+                        <table class="analytics-table">
+                            <thead>
+                                <tr><th>Player</th><th>Role</th></tr>
+                            </thead>
+                            <tbody id="game-detail-good-body"></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="char-detail-section">
+                    <h3 class="evil-text">Evil Team</h3>
+                    <div class="table-container">
+                        <table class="analytics-table">
+                            <thead>
+                                <tr><th>Player</th><th>Role</th></tr>
+                            </thead>
+                            <tbody id="game-detail-evil-body"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Application Scripts -->
+    <script type="module" src="js/playersApp.js?v=player-stats-2026-12-06b"></script>
+    <script type="module" src="js/i18n.mjs?v=player-stats-2026-12-06"></script>
+    <script src="js/settings.js?v=monsta-2026-11-16"></script>
+</body>
+</html>

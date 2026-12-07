@@ -19,3 +19,7 @@ table_screenshots/
 # Temp files
 *.tmp
 *.log
+
+# Node dependencies (local dev server only; GitHub Pages serves botc-web statically)
+node_modules/
+

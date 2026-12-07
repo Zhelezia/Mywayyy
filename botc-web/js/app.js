@@ -9,7 +9,7 @@ import { categorizeScript, setScriptCategories } from './config.js?v=monsta-2026
 import { filterGames, getFilterOptions } from './leaderboardFilters.mjs?v=chaotic-2026-12-02';
 import { isChaoticScript, getChaoticScriptNames } from './scriptTraits.mjs?v=chaotic-names-2026-12-03';
 import SITE_CONFIG from './site-config.js';
-import { localizeChart, getLanguage } from './i18n.mjs?v=newcomer20-2026-12-03';
+import { localizeChart, getLanguage } from './i18n.mjs?v=player-stats-2026-12-06';
 
 function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);

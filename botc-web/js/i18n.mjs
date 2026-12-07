@@ -1,8 +1,15 @@
-import { translateRole } from './roleTranslations.mjs?v=monsta-2026-11-16';
+import { translateRole } from './roleTranslations.mjs?v=player-stats-2026-12-06';
 
 const storageKey = 'botc-language';
 const dictionary = {
-    'Leaderboard':'Рейтинг', 'Analytics':'Аналитика', 'Games':'Игры',
+    'Leaderboard':'Рейтинг', 'Player Stats':'Статистика игрока', 'Analytics':'Аналитика', 'Games':'Игры',
+    'BOTC Player Stats':'Статистика игроков BOTC', 'Personal Statistics & Played Characters':'Личная статистика и сыгранные роли',
+    'Played Characters':'Сыгранные роли', 'By edition':'По выпускам', 'Alphabetical':'По алфавиту',
+    'Most plays':'По числу игр', 'Highest win rate':'По проценту побед', 'Experimental':'Экспериментальные',
+    'Share link':'Поделиться ссылкой', 'Link copied':'Ссылка скопирована',
+    'Characters Played':'Сыграно ролей', 'Travelers':'Странники', 'Not played yet':'Ещё не сыграно',
+    'Select a player to view their personal stats and character collection.':'Выберите игрока, чтобы посмотреть личную статистику и коллекцию ролей.',
+    'Click any played token to inspect game history.':'Нажмите на любую сыгранную роль, чтобы посмотреть историю игр.',
     'ELO Rankings & Game Statistics':'Рейтинг Эло и статистика игр',
     'Game Statistics & Player Analysis':'Статистика игр и игроков', 'BOTC Analytics':'Аналитика BOTC',
     'BOTC Games':'Игры BOTC', 'Browse the game history':'Просмотр истории игр',
@@ -128,6 +135,7 @@ const dynamicRules = [
     [/^Good: (.+)$/, (_, v) => `Добро: ${v}`], [/^Evil: (.+)$/, (_, v) => `Зло: ${v}`],
     [/^Game #(\d+)$/, (_, n) => `Игра №${n}`],
     [/^(.+) Analytics$/, (_, name) => `${name} — аналитика`],
+    [/^(.+) Player Stats$/, (_, name) => `${name} — статистика игрока`],
     [/^(.+) - Rating History$/, (_, name) => `${name} — история рейтинга`],
     [/^(\d+) Demon, (\d+) Minions?$/, (_, demons, minions) => `${demons} демон, ${minions} ${minions === '1' ? 'приспешник' : 'приспешника'}`],
     [/^Game #(\d+) updated successfully!$/, (_, n) => `Игра №${n} обновлена!`],

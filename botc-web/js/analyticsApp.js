@@ -5,7 +5,7 @@
 import { fetchGames, fetchScripts, isDemoMode } from './supabase.js?v=audit-v2-2026-11-09';
 import { setScriptCategories } from './config.js?v=monsta-2026-11-16';
 import SITE_CONFIG from './site-config.js';
-import { localizeChart, tr, getLanguage } from './i18n.mjs?v=newcomer20-2026-12-03';
+import { localizeChart, tr, getLanguage } from './i18n.mjs?v=player-stats-2026-12-06';
 import { isChaoticScript, getChaoticScriptNames } from './scriptTraits.mjs?v=chaotic-names-2026-12-03';
 import { characterRoleKey } from './roleNames.mjs?v=monsta-2026-11-16';
 import { gameSeatCount, expectedGoodWinPct, evilTeamLabel } from './gameSize.mjs?v=travellers-2026-11-16';
@@ -29,13 +29,18 @@ function playerHasRole(player, targetRole) {
 
 function updateStartingRoleLabels() {
     const ru = getLanguage() === 'ru';
-    document.getElementById('starting-roles-note').textContent = ru
-        ? 'Статистика ролей учитывает начальные роли и стороны, на которых игроки закончили игру.'
-        : 'Character statistics use starting roles and the teams players finished on.';
-    document.getElementById('starting-roles-heading').textContent = ru ? 'Начальные роли' : 'Starting Roles';
-    document.getElementById('game-size-method-note').textContent = ru
-        ? 'Ожидаемые значения — упрощённая модель: случайная казнь каждый день, пропуск при четырёх живых и отсутствие способностей. В играх на 5–6 человек Демон выбирает случайного живого игрока, кроме себя (в том числе Приспешника); в играх от 7 — случайного доброго. Странники не учитываются в размере игры. На реальные результаты влияют сценарий, способности и решения игроков.'
-        : 'Expected rates use a simplified model: random daily executions, a skip at four alive, and no character abilities. With 5–6 players, the Demon targets a random living player other than themselves (including the Minion); with 7+, a random good player. Travellers are excluded from game size. Actual results depend on the script, abilities, and players’ decisions.';
+    const startingRolesNote = document.getElementById('starting-roles-note');
+    if (startingRolesNote) {
+        startingRolesNote.textContent = ru
+            ? 'Статистика ролей учитывает начальные роли и стороны, на которых игроки закончили игру.'
+            : 'Character statistics use starting roles and the teams players finished on.';
+    }
+    const gameSizeNote = document.getElementById('game-size-method-note');
+    if (gameSizeNote) {
+        gameSizeNote.textContent = ru
+            ? 'Ожидаемые значения — упрощённая модель: случайная казнь каждый день, пропуск при четырёх живых и отсутствие способностей. В играх на 5–6 человек Демон выбирает случайного живого игрока, кроме себя (в том числе Приспешника); в играх от 7 — случайного доброго. Странники не учитываются в размере игры. На реальные результаты влияют сценарий, способности и решения игроков.'
+            : 'Expected rates use a simplified model: random daily executions, a skip at four alive, and no character abilities. With 5–6 players, the Demon targets a random living player other than themselves (including the Minion); with 7+, a random good player. Travellers are excluded from game size. Actual results depend on the script, abilities, and players’ decisions.';
+    }
 }
 window.addEventListener('botc:languagechange', updateStartingRoleLabels);
 window.addEventListener('botc:languagechange', updateChaoticFilterExplanation);
@@ -148,9 +153,6 @@ function setupEventListeners() {
     document.getElementById('hide-scripts-under-5-games').addEventListener('change', updateScriptsTab);
     document.getElementById('hide-roles-under-5-games').addEventListener('change', updateCharactersTab);
 
-    // Player selection
-    document.getElementById('player-select').addEventListener('change', updatePlayerTab);
-
     // Head-to-head analyze button
     document.getElementById('h2h-analyze-btn').addEventListener('click', analyzeH2H);
 
@@ -258,19 +260,10 @@ function populateStorytellerDropdown() {
 }
 
 /**
- * Populate player dropdowns (player tab and H2H).
+ * Populate player dropdowns (H2H).
  */
 function populatePlayerDropdowns() {
     const playerNames = currentAnalytics.getPlayerNames();
-
-    // Player tab dropdown
-    const playerSelect = document.getElementById('player-select');
-    playerNames.forEach(name => {
-        const option = document.createElement('option');
-        option.value = name;
-        option.textContent = name.replace(/_/g, ' ');
-        playerSelect.appendChild(option);
-    });
 
     // H2H dropdowns
     const h2hPlayer1 = document.getElementById('h2h-player1');
@@ -346,10 +339,6 @@ function onFilterChange() {
     document.getElementById('h2h-results').style.display = 'none';
     document.getElementById('h2h-no-results').style.display = 'block';
 
-    // Reset player tab
-    document.getElementById('player-select').value = '';
-    document.getElementById('player-stats-container').style.display = 'none';
-
     // Repopulate player dropdowns for filtered analytics
     repopulatePlayerDropdowns();
 }
@@ -379,16 +368,6 @@ function updateChaoticFilterExplanation() {
  */
 function repopulatePlayerDropdowns() {
     const playerNames = currentAnalytics.getPlayerNames();
-
-    // Clear and repopulate player select
-    const playerSelect = document.getElementById('player-select');
-    playerSelect.innerHTML = '<option value="">-- Choose a player --</option>';
-    playerNames.forEach(name => {
-        const option = document.createElement('option');
-        option.value = name;
-        option.textContent = name.replace(/_/g, ' ');
-        playerSelect.appendChild(option);
-    });
 
     // Clear and repopulate H2H dropdowns
     const h2hPlayer1 = document.getElementById('h2h-player1');
@@ -566,151 +545,6 @@ function updateCharactersTab() {
 
     if (sortCol && sortCol !== 'elo' && charactersWithElo.length > 0) {
         sortCharactersTable(sortCol, currentSortAscending['characters-table']);
-    }
-}
-
-// ==========================================
-// PLAYERS TAB
-// ==========================================
-
-/**
- * Update the player tab with selected player's stats.
- */
-function updatePlayerTab() {
-    const playerName = document.getElementById('player-select').value;
-    const container = document.getElementById('player-stats-container');
-
-    if (!playerName) {
-        container.style.display = 'none';
-        return;
-    }
-
-    const stats = currentAnalytics.getPlayerStats(playerName);
-    if (!stats) {
-        container.style.display = 'none';
-        return;
-    }
-
-    container.style.display = 'block';
-
-    // Update summary cards
-    const winPct = stats.decisive_games > 0 ? (stats.wins / stats.decisive_games * 100).toFixed(1) : '0.0';
-    const goodPct = stats.good_games > 0 ? (stats.good_wins / stats.good_games * 100).toFixed(1) : '0.0';
-    const evilPct = stats.evil_games > 0 ? (stats.evil_wins / stats.evil_games * 100).toFixed(1) : '0.0';
-
-    document.getElementById('player-win-pct').textContent = `${winPct}%`;
-    document.getElementById('player-good-pct').textContent = `${goodPct}%`;
-    document.getElementById('player-good-games').textContent = `${stats.good_games} games`;
-    document.getElementById('player-evil-pct').textContent = `${evilPct}%`;
-    document.getElementById('player-evil-games').textContent = `${stats.evil_games} games`;
-    document.getElementById('player-total-games').textContent = stats.games;
-
-    // Update per-script breakdown
-    updatePlayerScriptsTable(stats);
-
-    // Update role history
-    updatePlayerRolesTable(stats);
-}
-
-/**
- * Update the per-script table for a player.
- * @param {Object} stats - Player stats object
- */
-function updatePlayerScriptsTable(stats) {
-    const tbody = document.getElementById('player-scripts-body');
-    tbody.innerHTML = '';
-
-    // Add "All" row first
-    const allWinPct = stats.decisive_games > 0 ? (stats.wins / stats.decisive_games * 100).toFixed(1) : '0.0';
-    const allGoodPct = stats.good_games > 0 ? (stats.good_wins / stats.good_games * 100).toFixed(1) : '0.0';
-    const allEvilPct = stats.evil_games > 0 ? (stats.evil_wins / stats.evil_games * 100).toFixed(1) : '0.0';
-
-    const playerName = document.getElementById('player-select').value;
-
-    const allRow = document.createElement('tr');
-    allRow.className = 'total-row';
-    allRow.style.cursor = 'pointer';
-    allRow.innerHTML = `
-        <td><strong>All</strong></td>
-        <td><strong>${allWinPct}%</strong></td>
-        <td><strong>${stats.games}</strong></td>
-        <td class="good-text"><strong>${allGoodPct}%</strong></td>
-        <td><strong>${stats.good_games}</strong></td>
-        <td class="evil-text"><strong>${allEvilPct}%</strong></td>
-        <td><strong>${stats.evil_games}</strong></td>
-    `;
-    allRow.addEventListener('click', () => {
-        const games = currentAnalytics.games.filter(g =>
-            g.players.some(p => p.name === playerName));
-        showGameHistory(`${playerName.replace(/_/g, ' ')} — All Games`, `${games.length} games`, games);
-    });
-    tbody.appendChild(allRow);
-
-    // Sort scripts by win percentage
-    const scriptEntries = Object.entries(stats.scripts).sort((a, b) => {
-        const aPct = a[1].decisive_games > 0 ? a[1].wins / a[1].decisive_games : 0;
-        const bPct = b[1].decisive_games > 0 ? b[1].wins / b[1].decisive_games : 0;
-        return bPct - aPct;
-    });
-
-    for (const [script, s] of scriptEntries) {
-        const winPct = s.decisive_games > 0 ? (s.wins / s.decisive_games * 100).toFixed(1) : '0.0';
-        const goodPct = s.good_games > 0 ? (s.good_wins / s.good_games * 100).toFixed(1) : '0.0';
-        const evilPct = s.evil_games > 0 ? (s.evil_wins / s.evil_games * 100).toFixed(1) : '0.0';
-
-        const row = document.createElement('tr');
-        row.style.cursor = 'pointer';
-        row.innerHTML = `
-            <td>${escapeHtml(script || '(Unknown)')}</td>
-            <td>${winPct}%</td>
-            <td>${s.games}</td>
-            <td class="good-text">${goodPct}%</td>
-            <td>${s.good_games}</td>
-            <td class="evil-text">${evilPct}%</td>
-            <td>${s.evil_games}</td>
-        `;
-        row.addEventListener('click', () => {
-            const games = currentAnalytics.games.filter(g =>
-                g.game_mode === script && g.players.some(p => p.name === playerName));
-            showGameHistory(`${playerName.replace(/_/g, ' ')} — ${script}`, `${games.length} games`, games);
-        });
-        tbody.appendChild(row);
-    }
-}
-
-/**
- * Update the role history table for a player.
- * @param {Object} stats - Player stats object
- */
-function updatePlayerRolesTable(stats) {
-    const tbody = document.getElementById('player-roles-body');
-    tbody.innerHTML = '';
-
-    // Sort roles by games played
-    const roleEntries = Object.entries(stats.roles).sort((a, b) => b[1].games - a[1].games);
-
-    const playerName = document.getElementById('player-select').value;
-
-    for (const [role, r] of roleEntries) {
-        const winPct = r.games > 0 ? (r.wins / r.games * 100).toFixed(1) : '0.0';
-        const roleType = getCharacterRoleType(role);
-
-        const row = document.createElement('tr');
-        row.style.cursor = 'pointer';
-        row.innerHTML = `
-            <td>${escapeHtml(role)}</td>
-            <td><span class="role-type-badge ${roleType.toLowerCase()}">${roleType}</span></td>
-            <td>${winPct}%</td>
-            <td>${r.wins}</td>
-            <td>${r.games}</td>
-        `;
-        row.addEventListener('click', () => {
-            const targetRole = characterRoleKey(role);
-            const games = currentAnalytics.games.filter(g =>
-                g.players.some(p => p.name === playerName && playerHasRole(p, targetRole)));
-            showGameHistory(`${playerName.replace(/_/g, ' ')} as ${role.replace(/_/g, ' ')}`, roleType, games);
-        });
-        tbody.appendChild(row);
     }
 }
 
