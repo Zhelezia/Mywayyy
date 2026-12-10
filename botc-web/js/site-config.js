@@ -27,7 +27,10 @@ const SITE_CONFIG = {
 
     // ELO settings
     defaultRating: 1500,    // Starting ELO for new players
-    kFactor: 16,            // How much each game affects player ratings
+    kFactor: 16,            // Single-pool K-factor
+    kFactorGood: 16,        // K-factor for Good Elo
+    kFactorEvil: 48,        // 3x K-factor for Evil Elo to match ~3x fewer Evil games
+    baseGoodWinRate: 0.53,  // Baseline expected win rate for Good at equal ratings (from external BotC tracker stats)
 };
 
 // Export for use in other modules

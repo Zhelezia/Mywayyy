@@ -18,12 +18,12 @@ import {
     fetchScripts,
     addScript,
     deleteScript
-} from './supabase.js?v=chaotic-2026-12-02';
+} from './supabase.js?v=2026-12-08';
 
-import { initAutocomplete } from './autocomplete.js?v=chaotic-2026-12-02';
+import { initAutocomplete } from './autocomplete.js?v=2026-12-08';
 import { FABLED, LORICS } from './config.js?v=monsta-2026-11-16';
-import { canonicalRoleInput } from './roleTranslations.mjs?v=monsta-2026-11-16';
-import { tr } from './i18n.mjs?v=chaotic-2026-12-02';
+import { canonicalRoleInput } from './roleTranslations.mjs?v=2026-12-08';
+import { tr } from './i18n.mjs?v=2026-12-08';
 
 // Cache for scripts
 let scriptsCache = null;
@@ -123,7 +123,7 @@ export function initGameEntry(onGameAdded, playerNames) {
 }
 
 // Re-export for app.js to call on refresh
-export { updatePlayerNames } from './autocomplete.js?v=chaotic-2026-12-02';
+export { updatePlayerNames } from './autocomplete.js?v=2026-12-08';
 
 /**
  * Load scripts from the database and populate the dropdown

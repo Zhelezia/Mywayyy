@@ -1074,14 +1074,24 @@ footer a:hover {
         flex-direction: column;
     }
 
-    .leaderboard-table th:nth-child(4),
-    .leaderboard-table td:nth-child(4),
     .leaderboard-table th:nth-child(6),
     .leaderboard-table td:nth-child(6),
-    .leaderboard-table th:nth-child(7),
-    .leaderboard-table td:nth-child(7) {
+    .leaderboard-table th:nth-child(8),
+    .leaderboard-table td:nth-child(8),
+    .leaderboard-table th:nth-child(9),
+    .leaderboard-table td:nth-child(9) {
         display: none;
     }
+}
+
+.leaderboard-table td.rating.good-elo {
+    color: var(--accent-good);
+    font-weight: 600;
+}
+
+.leaderboard-table td.rating.evil-elo {
+    color: var(--accent-evil);
+    font-weight: 600;
 }
 
 /* ==========================================

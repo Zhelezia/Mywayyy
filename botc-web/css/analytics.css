@@ -305,7 +305,7 @@
 
 .analytics-filter-note {
     flex-basis: 100%;
-    margin: -0.5rem 0 0;
+    margin: 0.35rem 0 0;
     color: var(--text-secondary);
     font-size: 0.82rem;
     line-height: 1.45;
@@ -943,8 +943,74 @@
     margin-top: 0.5rem;
 }
 
-#storytellers-body tr:hover {
+#storytellers-body tr:hover,
+#role-matchups-body tr:hover,
+#upsets-body tr:hover,
+#st-scripts-body tr:hover,
+#st-sizes-body tr:hover {
     background: rgba(var(--accent-rgb), 0.1);
 }
 
+.analytics-sub-note {
+    font-size: 0.88rem;
+    color: var(--text-secondary);
+    margin: 0 0 1rem;
+    line-height: 1.5;
+}
 
+.matchup-count {
+    color: var(--text-muted);
+    font-size: 0.82em;
+    font-weight: 400;
+}
+
+.role-type-badge.counter-badge {
+    background: rgba(96, 165, 250, 0.18);
+    color: var(--accent-blue);
+}
+
+.role-type-badge.evil-duo-badge {
+    background: rgba(248, 113, 113, 0.18);
+    color: var(--accent-evil);
+}
+
+.upset-odds-cell {
+    color: var(--accent-yellow);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.upset-gap-cell {
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+}
+
+.st-detail-modal {
+    max-width: 780px;
+}
+
+.st-detail-summary {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.st-breakdown-grid {
+    display: grid;
+    grid-template-columns: 1.35fr 1fr;
+    gap: 1.25rem;
+}
+
+.st-mini-table th,
+.st-mini-table td {
+    padding: 0.45rem 0.65rem;
+    font-size: 0.85rem;
+}
+
+@media (max-width: 768px) {
+    .st-detail-summary {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .st-breakdown-grid {
+        grid-template-columns: 1fr;
+    }
+}

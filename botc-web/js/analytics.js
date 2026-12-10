@@ -12,6 +12,7 @@
 import { categorizeScript, normalizeScriptName } from './config.js?v=monsta-2026-11-16';
 import { canonicalCharacterName, characterRoleKey } from './roleNames.mjs?v=monsta-2026-11-16';
 import { homebrewRoleTypes } from './homebrewRoleTypes.mjs?v=monsta-2026-11-16';
+import { expectedGoodScore } from './elo.js?v=2026-12-08';
 export { categorizeScript, normalizeScriptName };
 
 // Character role type mapping
@@ -979,8 +980,8 @@ export function calculateCharacterElo(games) {
         const goodAvg = averageRating(goodChars, ratings);
         const evilAvg = averageRating(evilChars, ratings);
 
-        // Calculate expected scores using ELO formula
-        const expGood = 1 / (1 + Math.pow(10, (evilAvg - goodAvg) / 400));
+        // Calculate expected scores using ELO formula (with Good's baseline win-rate prior)
+        const expGood = expectedGoodScore(goodAvg, evilAvg);
         const expEvil = 1 - expGood;
 
         // Determine actual results

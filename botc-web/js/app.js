@@ -2,14 +2,14 @@
  * Blood on the Clocktower Stats - Main Application
  */
 
-import { recalcAll, getLeaderboard, pctToStr, getRatingDelta } from './elo.js?v=player-elo-2026-11-18';
-import { fetchGames, fetchScripts, isDemoMode } from './supabase.js?v=chaotic-2026-12-02';
-import { initGameEntry, updatePlayerNames } from './gameEntry.js?v=chaotic-2026-12-02';
+import { recalcAll, getLeaderboard, pctToStr, getRatingDelta } from './elo.js?v=2026-12-08';
+import { fetchGames, fetchScripts, isDemoMode } from './supabase.js?v=2026-12-08';
+import { initGameEntry, updatePlayerNames } from './gameEntry.js?v=2026-12-08';
 import { categorizeScript, setScriptCategories } from './config.js?v=monsta-2026-11-16';
 import { filterGames, getFilterOptions } from './leaderboardFilters.mjs?v=chaotic-2026-12-02';
 import { isChaoticScript, getChaoticScriptNames } from './scriptTraits.mjs?v=chaotic-names-2026-12-03';
-import SITE_CONFIG from './site-config.js';
-import { localizeChart, getLanguage } from './i18n.mjs?v=player-stats-2026-12-06';
+import SITE_CONFIG from './site-config.js?v=2026-12-08';
+import { localizeChart, getLanguage } from './i18n.mjs?v=2026-12-08';
 
 function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -483,6 +483,14 @@ function renderLeaderboard() {
                 aVal = a.rating;
                 bVal = b.rating;
                 break;
+            case 'good_elo':
+                aVal = a.goodRating ?? 1500;
+                bVal = b.goodRating ?? 1500;
+                break;
+            case 'evil_elo':
+                aVal = a.evilRating ?? 1500;
+                bVal = b.evilRating ?? 1500;
+                break;
             case 'overall':
                 aVal = a.overallWinPct || 0;
                 bVal = b.overallWinPct || 0;
@@ -513,7 +521,7 @@ function renderLeaderboard() {
     if (!sortedLeaderboard.length) {
         const row = document.createElement('tr');
         const cell = document.createElement('td');
-        cell.colSpan = 8;
+        cell.colSpan = 10;
         cell.className = 'leaderboard-empty';
         const ru = getLanguage() === 'ru';
         cell.textContent = hideUnder20GamesEl?.checked
@@ -540,10 +548,15 @@ function renderLeaderboard() {
         else if (player.rank === 2) rankClass = 'rank-2';
         else if (player.rank === 3) rankClass = 'rank-3';
 
+        const goodElo = (player.goodRating ?? player.rating).toFixed(1);
+        const evilElo = (player.evilRating ?? player.rating).toFixed(1);
+
         row.innerHTML = `
             <td class="rank ${rankClass}">${player.rank}</td>
             <td class="player-name">${escapeHtml(formatPlayerName(player.name))}</td>
             <td class="rating">${player.rating.toFixed(1)}</td>
+            <td class="rating good-elo">${goodElo}</td>
+            <td class="rating evil-elo">${evilElo}</td>
             <td class="delta ${deltaTextClass}">${deltaStr}</td>
             <td class="pct">
                 <div class="pct-bar">
@@ -773,9 +786,13 @@ function renderRatingChart(player, container) {
         container.chart.destroy();
     }
 
-    const history = player.ratingHistory;
+    const history = (player.splitRatingHistory && player.splitRatingHistory.length)
+        ? player.splitRatingHistory
+        : player.ratingHistory;
     const gameNumbers = history.map(h => h.gameNumber);
-    const ratings = history.map(h => h.rating);
+    const avgRatings = history.map(h => h.avgRating ?? h.rating);
+    const goodRatings = history.map(h => h.goodRating ?? h.rating);
+    const evilRatings = history.map(h => h.evilRating ?? h.rating);
     const overallPcts = history.map(h => h.overallWinPct);
     const goodPcts = history.map(h => h.goodWinPct);
     const evilPcts = history.map(h => h.evilWinPct);
@@ -788,13 +805,32 @@ function renderRatingChart(player, container) {
             labels: gameNumbers,
             datasets: [
                 {
-                    label: 'Rating',
-                    data: ratings,
+                    label: 'Avg Elo',
+                    data: avgRatings,
                     borderColor: '#60a5fa',
                     backgroundColor: 'rgba(96, 165, 250, 0.1)',
                     yAxisID: 'y',
                     tension: 0.1,
                     pointRadius: 3,
+                    borderWidth: 2.5,
+                },
+                {
+                    label: 'Good Elo',
+                    data: goodRatings,
+                    borderColor: '#4ade80',
+                    backgroundColor: 'rgba(74, 222, 128, 0.08)',
+                    yAxisID: 'y',
+                    tension: 0.1,
+                    pointRadius: 2,
+                },
+                {
+                    label: 'Evil Elo',
+                    data: evilRatings,
+                    borderColor: '#f87171',
+                    backgroundColor: 'rgba(248, 113, 113, 0.08)',
+                    yAxisID: 'y',
+                    tension: 0.1,
+                    pointRadius: 2,
                 },
                 {
                     label: 'Overall Win %',
@@ -804,24 +840,27 @@ function renderRatingChart(player, container) {
                     yAxisID: 'y1',
                     tension: 0.1,
                     pointRadius: 2,
+                    hidden: true,
                 },
                 {
                     label: 'Good Win %',
                     data: goodPcts,
-                    borderColor: '#4ade80',
-                    borderDash: [5, 5],
+                    borderColor: '#22c55e',
+                    borderDash: [3, 4],
                     yAxisID: 'y1',
                     tension: 0.1,
-                    pointRadius: 2,
+                    pointRadius: 1.5,
+                    hidden: true,
                 },
                 {
                     label: 'Evil Win %',
                     data: evilPcts,
-                    borderColor: '#f87171',
-                    borderDash: [5, 5],
+                    borderColor: '#ef4444',
+                    borderDash: [3, 4],
                     yAxisID: 'y1',
                     tension: 0.1,
-                    pointRadius: 2,
+                    pointRadius: 1.5,
+                    hidden: true,
                 },
             ],
         },

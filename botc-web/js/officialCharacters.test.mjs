@@ -19,7 +19,7 @@ test('catalog contains all 156 official playable characters with exact team coun
         Outsiders: 23,
         Minions: 27,
         Demons: 19,
-        Travelers: 18,
+        Travellers: 18,
     });
 });
 
@@ -89,7 +89,7 @@ test('aggregates played official characters, ignores homebrew, and sorts by alph
     assert.equal(tfWinRate.characters[2].played, false);
 });
 
-test('default sort orders characters by edition: TB -> BMR -> S&V -> Experimental (including recommended Travelers)', () => {
+test('default sort orders characters by edition: TB -> BMR -> S&V -> Experimental (including recommended Travellers)', () => {
     const data = buildPlayedOfficialCharacters({});
     const expectedOrder = ['tb', 'bmr', 'snv', 'carousel'];
 
@@ -102,7 +102,7 @@ test('default sort orders characters by edition: TB -> BMR -> S&V -> Experimenta
         }
     }
 
-    const travelers = data.groups.find(g => g.key === 'Travelers');
+    const travelers = data.groups.find(g => g.key === 'Travellers');
     assert.deepEqual(
         travelers.editions.map(ed => ({ key: ed.key, count: ed.totalCount })),
         [

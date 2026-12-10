@@ -5,12 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>BOTC Analytics</title>
     <meta name="description" content="Analytics dashboard for Blood on the Clocktower games">
-
     <!-- Styles -->
-    <link rel="stylesheet" href="css/styles.css">
-    <link rel="stylesheet" href="css/analytics.css?v=min-5-analytics-2026-11-09">
-    <link rel="stylesheet" href="css/i18n.css?v=monsta-2026-11-16">
-    <link rel="stylesheet" href="css/elo-info.css?v=1">
+    <link rel="stylesheet" href="css/styles.css?v=2026-12-08">
+    <link rel="stylesheet" href="css/analytics.css?v=2026-12-08">
+    <link rel="stylesheet" href="css/i18n.css?v=2026-12-08">
+    <link rel="stylesheet" href="css/elo-info.css?v=2026-12-08">
 
     <!-- Chart.js for graphs -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
@@ -139,6 +138,8 @@
             <div class="analytics-tabs">
                 <button class="tab-btn active" data-tab="scripts">Scripts</button>
                 <button class="tab-btn" data-tab="characters">Characters</button>
+                <button class="tab-btn" data-tab="role-matchups">Role Matchups</button>
+                <button class="tab-btn" data-tab="upsets">Biggest Upsets</button>
                 <button class="tab-btn" data-tab="head-to-head">Head-to-Head</button>
                 <button class="tab-btn" data-tab="modifiers">Modifiers</button>
                 <button class="tab-btn" data-tab="game-size">Game Size</button>
@@ -217,6 +218,65 @@
                             </tr>
                         </thead>
                         <tbody id="characters-body">
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Role Matchups Tab -->
+            <div id="role-matchups-tab" class="tab-content">
+                <p id="role-matchups-note" class="analytics-sub-note" data-i18n-skip>Starting-role matchup win rates for Demon vs. Good counters and Demon + Minion duos. Click any row to inspect those games.</p>
+                <div class="character-filters">
+                    <div class="filter-group">
+                        <label for="matchup-type-filter">Matchup Type:</label>
+                        <select id="matchup-type-filter">
+                            <option value="all">All Matchups</option>
+                            <option value="demon-vs-good">Demon vs Good</option>
+                            <option value="evil-duo">Evil Duos (Demon + Minion)</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="analytics-min-games-row">
+                    <label class="analytics-min-games-option">
+                        <input type="checkbox" id="hide-matchups-under-3-games" checked>
+                        Hide matchups with fewer than 3 games
+                    </label>
+                </div>
+                <div class="table-container">
+                    <table class="analytics-table" id="role-matchups-table">
+                        <thead>
+                            <tr>
+                                <th data-sort="roleA">Demon</th>
+                                <th data-sort="roleB">Paired Role</th>
+                                <th data-sort="type">Matchup</th>
+                                <th data-sort="good_pct">Good Win %</th>
+                                <th data-sort="evil_pct">Evil Win %</th>
+                                <th data-sort="games">Games</th>
+                            </tr>
+                        </thead>
+                        <tbody id="role-matchups-body">
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Biggest Upsets Tab -->
+            <div id="upsets-tab" class="tab-content">
+                <p id="upsets-note" class="analytics-sub-note" data-i18n-skip>Games where the pregame Elo underdog won (computed from each side's pregame Good Elo vs. Evil Elo average). Click any row to open game details.</p>
+                <div class="table-container">
+                    <table class="analytics-table" id="upsets-table">
+                        <thead>
+                            <tr>
+                                <th data-sort="game_id">Game</th>
+                                <th data-sort="date">Date</th>
+                                <th data-sort="script">Script</th>
+                                <th data-sort="winner">Winner</th>
+                                <th data-sort="winner_odds">Winner Odds</th>
+                                <th data-sort="elo_gap">Elo Deficit</th>
+                                <th data-sort="storyteller">Storyteller</th>
+                            </tr>
+                        </thead>
+                        <tbody id="upsets-body">
                         </tbody>
                     </table>
                 </div>
@@ -440,6 +500,8 @@
                             <tr>
                                 <th data-sort="name">Storyteller</th>
                                 <th data-sort="games">Games Run</th>
+                                <th data-sort="avg_players">Avg Players</th>
+                                <th data-sort="top_script">Top Script</th>
                                 <th data-sort="good_pct">Good Win %</th>
                                 <th data-sort="evil_pct">Evil Win %</th>
                                 <th data-sort="balance"><span class="help-tip" data-tip="Distance of Good Win % from 50%. Lower = more balanced games. 0 = perfect 50/50 split.">Δ from 50% <span class="info-icon">&#9432;</span></span></th>
@@ -454,7 +516,7 @@
 
         <!-- Storyteller Detail Modal -->
         <div class="modal-overlay" id="storyteller-detail-modal">
-            <div class="modal character-detail-modal">
+            <div class="modal character-detail-modal st-detail-modal">
                 <button class="modal-close">&times;</button>
 
                 <div class="char-detail-header">
@@ -462,10 +524,14 @@
                     <span class="role-type-badge" id="st-detail-badge">Storyteller</span>
                 </div>
 
-                <div class="char-detail-summary">
+                <div class="char-detail-summary st-detail-summary">
                     <div class="char-stat-card">
                         <div class="stat-value" id="st-detail-games">0</div>
                         <div class="stat-label">Games Run</div>
+                    </div>
+                    <div class="char-stat-card">
+                        <div class="stat-value" id="st-detail-avg-players">0.0</div>
+                        <div class="stat-label">Avg Players</div>
                     </div>
                     <div class="char-stat-card good">
                         <div class="stat-value" id="st-detail-good">0%</div>
@@ -486,6 +552,42 @@
                     <h3>Good Win % Over Time</h3>
                     <div class="st-chart-container">
                         <canvas id="st-winrate-chart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Breakdown by Script & Game Size -->
+                <div class="st-breakdown-grid">
+                    <div class="char-detail-section">
+                        <h3>Scripts Run</h3>
+                        <div class="table-container">
+                            <table class="analytics-table st-mini-table">
+                                <thead>
+                                    <tr>
+                                        <th>Script</th>
+                                        <th>Games</th>
+                                        <th>Good Win %</th>
+                                        <th>Evil Win %</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="st-scripts-body"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div class="char-detail-section">
+                        <h3>By Game Size</h3>
+                        <div class="table-container">
+                            <table class="analytics-table st-mini-table">
+                                <thead>
+                                    <tr>
+                                        <th>Players</th>
+                                        <th>Games</th>
+                                        <th>Good Win %</th>
+                                        <th>Evil Win %</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="st-sizes-body"></tbody>
+                            </table>
+                        </div>
                     </div>
                 </div>
 
@@ -558,6 +660,10 @@
                 <div class="char-stat-card">
                     <div class="stat-value" id="game-detail-st">-</div>
                     <div class="stat-label">Storyteller</div>
+                </div>
+                <div class="char-stat-card">
+                    <div class="stat-value" id="game-detail-odds" data-i18n-skip>-</div>
+                    <div class="stat-label">Pregame Odds</div>
                 </div>
             </div>
 
@@ -659,9 +765,9 @@
     </div>
 
     <!-- Main Application Script -->
-    <script type="module" src="js/analyticsApp.js?v=player-stats-2026-12-06"></script>
-    <script type="module" src="js/i18n.mjs?v=player-stats-2026-12-06"></script>
-    <script src="js/settings.js?v=monsta-2026-11-16"></script>
+    <script type="module" src="js/analyticsApp.js?v=2026-12-08"></script>
+    <script type="module" src="js/i18n.mjs?v=2026-12-08"></script>
+    <script src="js/settings.js?v=2026-12-08"></script>
 </body>
 </html>
 

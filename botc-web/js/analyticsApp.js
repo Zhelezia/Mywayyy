@@ -2,13 +2,19 @@
  * Analytics Application - Main entry point for the analytics dashboard.
  */
 
-import { fetchGames, fetchScripts, isDemoMode } from './supabase.js?v=audit-v2-2026-11-09';
+import { fetchGames, fetchScripts, isDemoMode } from './supabase.js?v=2026-12-08';
 import { setScriptCategories } from './config.js?v=monsta-2026-11-16';
-import SITE_CONFIG from './site-config.js';
-import { localizeChart, tr, getLanguage } from './i18n.mjs?v=player-stats-2026-12-06';
+import SITE_CONFIG from './site-config.js?v=2026-12-08';
+import { localizeChart, tr, getLanguage } from './i18n.mjs?v=2026-12-08';
 import { isChaoticScript, getChaoticScriptNames } from './scriptTraits.mjs?v=chaotic-names-2026-12-03';
 import { characterRoleKey } from './roleNames.mjs?v=monsta-2026-11-16';
 import { gameSeatCount, expectedGoodWinPct, evilTeamLabel } from './gameSize.mjs?v=travellers-2026-11-16';
+import { computeGameOdds } from './elo.js?v=2026-12-08';
+import {
+    computeBiggestUpsets,
+    computeRoleMatchups,
+    computeStorytellerBreakdowns,
+} from './advancedStats.mjs?v=2026-12-08';
 import {
     StorytellerAnalytics,
     extractStorytellers,
@@ -17,7 +23,7 @@ import {
     analyzeHeadToHead,
     calculateCharacterElo,
     getCharacterScriptBreakdown, unassignedRoles, startingRoleSeats
-} from './analytics.js?v=role-final-team-2026-11-16';
+} from './analytics.js?v=2026-12-08';
 
 function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -41,6 +47,18 @@ function updateStartingRoleLabels() {
             ? 'Ожидаемые значения — упрощённая модель: случайная казнь каждый день, пропуск при четырёх живых и отсутствие способностей. В играх на 5–6 человек Демон выбирает случайного живого игрока, кроме себя (в том числе Приспешника); в играх от 7 — случайного доброго. Странники не учитываются в размере игры. На реальные результаты влияют сценарий, способности и решения игроков.'
             : 'Expected rates use a simplified model: random daily executions, a skip at four alive, and no character abilities. With 5–6 players, the Demon targets a random living player other than themselves (including the Minion); with 7+, a random good player. Travellers are excluded from game size. Actual results depend on the script, abilities, and players’ decisions.';
     }
+    const matchupsNote = document.getElementById('role-matchups-note');
+    if (matchupsNote) {
+        matchupsNote.textContent = ru
+            ? 'Процент побед пар начальных ролей: Демон против добрых ролей и связки Демон + Приспешник. Нажмите на строку, чтобы открыть игры.'
+            : 'Starting-role matchup win rates for Demon vs. Good counters and Demon + Minion duos. Click any row to inspect those games.';
+    }
+    const upsetsNote = document.getElementById('upsets-note');
+    if (upsetsNote) {
+        upsetsNote.textContent = ru
+            ? 'Игры, в которых победил аутсайдер по Эло до игры (средний Эло добра против среднего Эло зла). Нажмите на строку, чтобы открыть детали игры.'
+            : 'Games where the pregame Elo underdog won (computed from each side\'s pregame Good Elo vs. Evil Elo average). Click any row to open game details.';
+    }
 }
 window.addEventListener('botc:languagechange', updateStartingRoleLabels);
 window.addEventListener('botc:languagechange', updateChaoticFilterExplanation);
@@ -53,6 +71,8 @@ let allGames = [];
 let scriptsForTraits = [];
 let currentAnalytics = null;
 let characterEloRatings = {};  // Global character ELO ratings
+let currentGameOdds = new Map();
+let currentStorytellerBreakdowns = {};
 let currentSortColumn = {};
 let currentSortAscending = {};
 
@@ -60,7 +80,7 @@ let currentSortAscending = {};
 // INITIALIZATION
 // ==========================================
 
-document.addEventListener('DOMContentLoaded', async () => {
+async function initAnalyticsPage() {
     try {
         updateStartingRoleLabels();
         await loadData();
@@ -70,7 +90,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         console.error('Failed to initialize analytics:', error);
         showError();
     }
-});
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initAnalyticsPage, { once: true });
+} else {
+    initAnalyticsPage();
+}
 
 /**
  * Load game data from Supabase.
@@ -90,23 +116,26 @@ async function loadData() {
         document.querySelector('.container').prepend(banner);
     }
 
-    // Fetch scripts first so categorizeScript() knows custom categories
-    try {
-        const scripts = await fetchScripts();
-        scriptsForTraits = scripts;
-        setScriptCategories(scripts);
-    } catch (e) {
-        console.warn('Could not load scripts for categorization:', e);
-    }
-
-    allGames = await fetchGames();
+    const [scripts, games] = await Promise.all([
+        fetchScripts().catch(e => {
+            console.warn('Could not load scripts for categorization:', e);
+            return [];
+        }),
+        fetchGames(),
+    ]);
+    scriptsForTraits = scripts;
+    setScriptCategories(scripts);
+    allGames = games;
     updateChaoticFilterExplanation();
 
     // Initialize analytics with all games
-    currentAnalytics = new StorytellerAnalytics(getAnalyticsGames(), 'All');
+    const analyticsGames = getAnalyticsGames();
+    currentAnalytics = new StorytellerAnalytics(analyticsGames, 'All');
 
     // Calculate character ELO ratings (uses all games for global rating)
-    characterEloRatings = calculateCharacterElo(getAnalyticsGames());
+    characterEloRatings = calculateCharacterElo(analyticsGames);
+    currentGameOdds = computeGameOdds(analyticsGames, allGames);
+    currentStorytellerBreakdowns = computeStorytellerBreakdowns(currentAnalytics.games);
 
     // Populate storyteller dropdown
     populateStorytellerDropdown();
@@ -122,6 +151,8 @@ async function loadData() {
     updateSummary();
     updateScriptsTab();
     updateCharactersTab();
+    updateRoleMatchupsTab();
+    updateUpsetsTab();
     updateModifiersTab();
     updateGameSizeTab();
     updateStorytellersTab();
@@ -147,11 +178,13 @@ function setupEventListeners() {
     // Modifier filter
     document.getElementById('modifier-filter').addEventListener('change', onFilterChange);
 
-    // Character filters
+    // Character & Role Matchup filters
     document.getElementById('script-filter').addEventListener('change', updateCharactersTab);
     document.getElementById('role-type-filter').addEventListener('change', updateCharactersTab);
     document.getElementById('hide-scripts-under-5-games').addEventListener('change', updateScriptsTab);
     document.getElementById('hide-roles-under-5-games').addEventListener('change', updateCharactersTab);
+    document.getElementById('matchup-type-filter')?.addEventListener('change', updateRoleMatchupsTab);
+    document.getElementById('hide-matchups-under-3-games')?.addEventListener('change', updateRoleMatchupsTab);
 
     // Head-to-head analyze button
     document.getElementById('h2h-analyze-btn').addEventListener('click', analyzeH2H);
@@ -325,12 +358,16 @@ function onFilterChange() {
     const analyticsGames = getAnalyticsGames();
     currentAnalytics = new StorytellerAnalytics(analyticsGames, storyteller, modifierFilter, gameTypeFilter);
     characterEloRatings = calculateCharacterElo(analyticsGames);
+    currentGameOdds = computeGameOdds(analyticsGames, allGames);
+    currentStorytellerBreakdowns = computeStorytellerBreakdowns(currentAnalytics.games);
     populateScriptFilterDropdown();
 
     // Update all displays
     updateSummary();
     updateScriptsTab();
     updateCharactersTab();
+    updateRoleMatchupsTab();
+    updateUpsetsTab();
     updateModifiersTab();
     populateGameSizePlayerFilter();
     updateGameSizeTab();
@@ -545,6 +582,125 @@ function updateCharactersTab() {
 
     if (sortCol && sortCol !== 'elo' && charactersWithElo.length > 0) {
         sortCharactersTable(sortCol, currentSortAscending['characters-table']);
+    }
+}
+
+// ==========================================
+// ROLE MATCHUPS TAB
+// ==========================================
+
+function updateRoleMatchupsTab() {
+    const tbody = document.getElementById('role-matchups-body');
+    if (!tbody) return;
+    tbody.innerHTML = '';
+
+    const type = document.getElementById('matchup-type-filter')?.value || 'all';
+    const minGames = document.getElementById('hide-matchups-under-3-games')?.checked ? 3 : 1;
+    const matchups = computeRoleMatchups(currentAnalytics.games, { type, minGames });
+
+    const sortCol = currentSortColumn['role-matchups-table'];
+    if (sortCol) {
+        const asc = currentSortAscending['role-matchups-table'];
+        matchups.sort((a, b) => {
+            let aVal, bVal;
+            switch (sortCol) {
+                case 'roleA': aVal = a.roleA.toLowerCase(); bVal = b.roleA.toLowerCase(); break;
+                case 'roleB': aVal = a.roleB.toLowerCase(); bVal = b.roleB.toLowerCase(); break;
+                case 'type': aVal = a.type; bVal = b.type; break;
+                case 'good_pct': aVal = a.goodWinPct; bVal = b.goodWinPct; break;
+                case 'evil_pct': aVal = a.evilWinPct; bVal = b.evilWinPct; break;
+                default: aVal = a.games; bVal = b.games;
+            }
+            if (asc) return aVal < bVal ? -1 : aVal > bVal ? 1 : 0;
+            return aVal > bVal ? -1 : aVal < bVal ? 1 : 0;
+        });
+    }
+
+    if (matchups.length === 0) {
+        const row = document.createElement('tr');
+        row.innerHTML = '<td colspan="6" class="analytics-empty">No role matchups meet this filter.</td>';
+        tbody.appendChild(row);
+        return;
+    }
+
+    const gamesById = new Map(currentAnalytics.games.map(g => [g.game_id, g]));
+
+    for (const m of matchups) {
+        const row = document.createElement('tr');
+        row.style.cursor = 'pointer';
+        const isDuo = m.type === 'evil-duo';
+        const badgeLabel = isDuo ? 'Evil Duo' : 'Demon vs Good';
+        const badgeClass = isDuo ? 'evil-duo-badge' : 'counter-badge';
+        row.innerHTML = `
+            <td>${escapeHtml(m.roleA)}</td>
+            <td>${escapeHtml(m.roleB)}</td>
+            <td><span class="role-type-badge ${badgeClass}">${badgeLabel}</span></td>
+            <td class="good-text">${m.goodWinPct.toFixed(1)}% <span class="matchup-count">(${m.goodWins})</span></td>
+            <td class="evil-text">${m.evilWinPct.toFixed(1)}% <span class="matchup-count">(${m.evilWins})</span></td>
+            <td>${m.games}</td>
+        `;
+        row.addEventListener('click', () => {
+            const matchedGames = m.gameIds.map(id => gamesById.get(id)).filter(Boolean);
+            const sep = isDuo ? ' + ' : ' vs ';
+            showGameHistory(`${m.roleA.replace(/_/g, ' ')}${sep}${m.roleB.replace(/_/g, ' ')}`, `${matchedGames.length} games`, matchedGames);
+        });
+        tbody.appendChild(row);
+    }
+}
+
+// ==========================================
+// BIGGEST UPSETS TAB
+// ==========================================
+
+function updateUpsetsTab() {
+    const tbody = document.getElementById('upsets-body');
+    if (!tbody) return;
+    tbody.innerHTML = '';
+
+    const upsets = computeBiggestUpsets(currentAnalytics.games, currentGameOdds, { limit: 40 });
+    const sortCol = currentSortColumn['upsets-table'];
+    if (sortCol) {
+        const asc = currentSortAscending['upsets-table'];
+        upsets.sort((a, b) => {
+            let aVal, bVal;
+            switch (sortCol) {
+                case 'game_id': aVal = a.gameId; bVal = b.gameId; break;
+                case 'date': aVal = a.date ? Date.parse(a.date) || 0 : 0; bVal = b.date ? Date.parse(b.date) || 0 : 0; break;
+                case 'script': aVal = a.script.toLowerCase(); bVal = b.script.toLowerCase(); break;
+                case 'winner': aVal = a.winningTeam; bVal = b.winningTeam; break;
+                case 'elo_gap': aVal = a.eloGap; bVal = b.eloGap; break;
+                case 'storyteller': aVal = a.storyteller.toLowerCase(); bVal = b.storyteller.toLowerCase(); break;
+                default: aVal = a.winnerExpectedPct; bVal = b.winnerExpectedPct;
+            }
+            if (asc) return aVal < bVal ? -1 : aVal > bVal ? 1 : 0;
+            return aVal > bVal ? -1 : aVal < bVal ? 1 : 0;
+        });
+    }
+
+    if (upsets.length === 0) {
+        const row = document.createElement('tr');
+        row.innerHTML = '<td colspan="7" class="analytics-empty">No upset games in this selection.</td>';
+        tbody.appendChild(row);
+        return;
+    }
+
+    const dateLocale = getLanguage() === 'ru' ? 'ru-RU' : undefined;
+    for (const u of upsets) {
+        const row = document.createElement('tr');
+        row.style.cursor = 'pointer';
+        const winnerClass = u.winningTeam === 'Good' ? 'good-text' : 'evil-text';
+        const deficitStr = `-${Math.round(u.eloGap)}`;
+        row.innerHTML = `
+            <td><strong>#${u.gameId}</strong></td>
+            <td>${u.date ? new Date(u.date).toLocaleDateString(dateLocale) : '-'}</td>
+            <td>${escapeHtml(u.script)}</td>
+            <td class="${winnerClass}"><strong>${escapeHtml(u.winningTeam)}</strong></td>
+            <td class="upset-odds-cell">${u.winnerExpectedPct.toFixed(1)}%</td>
+            <td class="upset-gap-cell">${deficitStr}</td>
+            <td>${escapeHtml((u.storyteller || '-').replace(/_/g, ' ').replace(/\+/g, ', '))}</td>
+        `;
+        row.addEventListener('click', () => showGameDetail(u.game));
+        tbody.appendChild(row);
     }
 }
 
@@ -793,6 +949,21 @@ function showGameDetail(game) {
     const winnerEl = document.getElementById('game-detail-winner');
     winnerEl.textContent = game.winning_team;
     winnerEl.className = 'stat-value ' + (game.winning_team === 'Good' ? 'good-text' : 'evil-text');
+
+    const oddsEl = document.getElementById('game-detail-odds');
+    if (oddsEl) {
+        const odds = currentGameOdds.get(game.game_id);
+        if (odds && odds.hasOdds) {
+            const ru = getLanguage() === 'ru';
+            const gPct = Math.round(odds.goodExpectedPct);
+            const ePct = 100 - gPct;
+            oddsEl.textContent = ru ? `Д ${gPct}% / З ${ePct}%` : `G ${gPct}% / E ${ePct}%`;
+            oddsEl.className = 'stat-value' + (odds.isNotableUpset ? ' upset-odds-cell' : '');
+        } else {
+            oddsEl.textContent = '-';
+            oddsEl.className = 'stat-value';
+        }
+    }
 
     // Modifiers
     const modSection = document.getElementById('game-detail-modifiers');
@@ -1063,11 +1234,20 @@ function updateStorytellersTab() {
     if (!tbody) return;
     tbody.innerHTML = '';
 
-    const stats = currentAnalytics.getStorytellerStats();
+    const rawStats = currentAnalytics.getStorytellerStats();
+    const stats = rawStats.map(s => {
+        const breakdown = currentStorytellerBreakdowns[s.name] || { avgPlayers: 0, topScript: null, topScriptGames: 0 };
+        return {
+            ...s,
+            avg_players: breakdown.avgPlayers,
+            top_script: breakdown.topScript || '-',
+            top_script_games: breakdown.topScriptGames || 0,
+        };
+    });
 
     if (stats.length === 0) {
         const row = document.createElement('tr');
-        row.innerHTML = '<td colspan="5" style="text-align:center; opacity:0.5;">No storytellers found</td>';
+        row.innerHTML = '<td colspan="7" style="text-align:center; opacity:0.5;">No storytellers found</td>';
         tbody.appendChild(row);
         return;
     }
@@ -1078,9 +1258,9 @@ function updateStorytellersTab() {
 
     stats.sort((a, b) => {
         let aVal = a[sortCol], bVal = b[sortCol];
-        if (sortCol === 'name') {
-            aVal = a.name.toLowerCase();
-            bVal = b.name.toLowerCase();
+        if (sortCol === 'name' || sortCol === 'top_script') {
+            aVal = String(aVal || '').toLowerCase();
+            bVal = String(bVal || '').toLowerCase();
         }
         if (sortAsc) return aVal < bVal ? -1 : aVal > bVal ? 1 : 0;
         return aVal > bVal ? -1 : aVal < bVal ? 1 : 0;
@@ -1089,9 +1269,14 @@ function updateStorytellersTab() {
     for (const s of stats) {
         const row = document.createElement('tr');
         row.style.cursor = 'pointer';
+        const topScriptLabel = s.top_script && s.top_script !== '-'
+            ? `${escapeHtml(s.top_script)} <span class="matchup-count">(${s.top_script_games})</span>`
+            : '-';
         row.innerHTML = `
             <td>${escapeHtml(s.name.replace(/_/g, ' '))}</td>
             <td>${s.games}</td>
+            <td>${s.avg_players > 0 ? s.avg_players.toFixed(1) : '-'}</td>
+            <td>${topScriptLabel}</td>
             <td class="good-text">${s.good_pct.toFixed(1)}%</td>
             <td class="evil-text">${s.evil_pct.toFixed(1)}%</td>
             <td>${s.balance.toFixed(1)}</td>
@@ -1110,10 +1295,13 @@ function showStorytellerDetail(storytellerName) {
 
     const stats = currentAnalytics.getStorytellerStats().find(s => s.name === storytellerName);
     if (!stats) return;
+    const breakdown = currentStorytellerBreakdowns[storytellerName] || { avgPlayers: 0, scripts: [], sizes: [] };
 
     document.getElementById('st-detail-name').textContent = storytellerName.replace(/_/g, ' ');
     document.getElementById('st-detail-badge').textContent = 'Storyteller';
     document.getElementById('st-detail-games').textContent = stats.games;
+    const avgPlayersEl = document.getElementById('st-detail-avg-players');
+    if (avgPlayersEl) avgPlayersEl.textContent = breakdown.avgPlayers > 0 ? breakdown.avgPlayers.toFixed(1) : '-';
     document.getElementById('st-detail-good').textContent = `${stats.good_pct.toFixed(1)}%`;
     document.getElementById('st-detail-evil').textContent = `${stats.evil_pct.toFixed(1)}%`;
     document.getElementById('st-detail-balance').textContent = stats.balance.toFixed(1);
@@ -1122,17 +1310,70 @@ function showStorytellerDetail(storytellerName) {
     const history = currentAnalytics.getStorytellerHistory(storytellerName);
     renderStorytellerChart(history);
 
+    const stGames = currentAnalytics.games.filter(g => {
+        const stVal = g.story_teller || '';
+        return stVal.split('+').map(p => p.trim()).includes(storytellerName);
+    });
+    const stDisplayName = storytellerName.replace(/_/g, ' ');
+
+    // Scripts Run breakdown table
+    const scriptsBody = document.getElementById('st-scripts-body');
+    if (scriptsBody) {
+        scriptsBody.innerHTML = '';
+        if (!breakdown.scripts.length) {
+            scriptsBody.innerHTML = '<tr><td colspan="4" style="text-align:center; opacity:0.5;">No data yet</td></tr>';
+        } else {
+            for (const sc of breakdown.scripts) {
+                const row = document.createElement('tr');
+                row.style.cursor = 'pointer';
+                row.innerHTML = `
+                    <td>${escapeHtml(sc.script)}</td>
+                    <td>${sc.games}</td>
+                    <td class="good-text">${sc.goodPct.toFixed(1)}%</td>
+                    <td class="evil-text">${sc.evilPct.toFixed(1)}%</td>
+                `;
+                row.addEventListener('click', () => {
+                    closeStorytellerDetail();
+                    const matched = stGames.filter(g => (g.game_mode || 'Unknown') === sc.script);
+                    showGameHistory(`${stDisplayName} — ${sc.script}`, `${matched.length} games`, matched);
+                });
+                scriptsBody.appendChild(row);
+            }
+        }
+    }
+
+    // Game Size breakdown table
+    const sizesBody = document.getElementById('st-sizes-body');
+    if (sizesBody) {
+        sizesBody.innerHTML = '';
+        if (!breakdown.sizes.length) {
+            sizesBody.innerHTML = '<tr><td colspan="4" style="text-align:center; opacity:0.5;">No data yet</td></tr>';
+        } else {
+            for (const sz of breakdown.sizes) {
+                const row = document.createElement('tr');
+                row.style.cursor = 'pointer';
+                row.innerHTML = `
+                    <td><strong>${sz.size}</strong></td>
+                    <td>${sz.games}</td>
+                    <td class="good-text">${sz.goodPct.toFixed(1)}%</td>
+                    <td class="evil-text">${sz.evilPct.toFixed(1)}%</td>
+                `;
+                row.addEventListener('click', () => {
+                    closeStorytellerDetail();
+                    const matched = stGames.filter(g => gameSeatCount(g) === sz.size);
+                    showGameHistory(`${stDisplayName} — ${sz.size}-player games`, `${matched.length} games`, matched);
+                });
+                sizesBody.appendChild(row);
+            }
+        }
+    }
+
     // Wire up game history button
     const gamesBtn = document.getElementById('st-detail-games-btn');
     if (gamesBtn) {
         gamesBtn.onclick = () => {
             closeStorytellerDetail();
-            const games = currentAnalytics.games.filter(g => {
-                const stVal = g.story_teller || '';
-                const names = stVal.split('+').map(p => p.trim()).filter(p => p);
-                return names.includes(storytellerName);
-            });
-            showGameHistory(storytellerName.replace(/_/g, ' '), 'Storyteller', games);
+            showGameHistory(stDisplayName, 'Storyteller', stGames);
         };
     }
 
@@ -1247,9 +1488,13 @@ function handleSort(th) {
         updateScriptsTab();
     } else if (tableId === 'storytellers-table') {
         updateStorytellersTab();
+    } else if (tableId === 'role-matchups-table') {
+        updateRoleMatchupsTab();
+    } else if (tableId === 'upsets-table') {
+        updateUpsetsTab();
     } else if (tableId === 'characters-table') {
         sortCharactersTable(sortKey, currentSortAscending[tableId]);
-    } else if (['player-scripts-table', 'player-roles-table', 'fabled-table', 'lorics-table'].includes(tableId)) {
+    } else if (['fabled-table', 'lorics-table'].includes(tableId)) {
         sortGenericTable(table, sortKey, currentSortAscending[tableId]);
     }
 }

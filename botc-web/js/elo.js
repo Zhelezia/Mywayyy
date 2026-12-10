@@ -3,14 +3,21 @@
  * Ported from botc_elo.py
  */
 
-import SITE_CONFIG from './site-config.js?v=player-elo-2026-11-18';
+import SITE_CONFIG from './site-config.js?v=2026-12-08';
 import { experiencedPlayers } from './playerStatus.mjs';
-import { canonicalRoleInput } from './roleTranslations.mjs?v=monsta-2026-11-16';
 
 // Constants (from site-config.js)
 export const DEFAULT_RATING = SITE_CONFIG.defaultRating || 1500;
 export const ELO_K_FACTOR = SITE_CONFIG.kFactor || 16;
+export const ELO_K_FACTOR_GOOD = SITE_CONFIG.kFactorGood || ELO_K_FACTOR;
+export const ELO_K_FACTOR_EVIL = SITE_CONFIG.kFactorEvil || 48;
 export const MIN_GAMES_FOR_LEADERBOARD = SITE_CONFIG.minGamesForLeaderboard || 5;
+export const BASE_GOOD_WIN_RATE = typeof SITE_CONFIG.baseGoodWinRate === 'number'
+    && SITE_CONFIG.baseGoodWinRate > 0
+    && SITE_CONFIG.baseGoodWinRate < 1
+    ? SITE_CONFIG.baseGoodWinRate
+    : 0.53;
+export const GOOD_ELO_OFFSET = 400 * Math.log10(BASE_GOOD_WIN_RATE / (1 - BASE_GOOD_WIN_RATE));
 const NEWCOMER_DISCOUNTS = [200, 150, 100, 50];
 export const PROVISIONAL_RATING = DEFAULT_RATING - NEWCOMER_DISCOUNTS[0];
 export const PROVISIONAL_GAMES = NEWCOMER_DISCOUNTS.length;
@@ -19,10 +26,22 @@ export const PROVISIONAL_GAMES = NEWCOMER_DISCOUNTS.length;
  * Calculate expected score using ELO formula.
  * @param {number} ratingA - Rating of player/team A
  * @param {number} ratingB - Rating of player/team B
+ * @param {number} ratingOffsetA - Optional baseline rating advantage for side A
  * @returns {number} Expected score for player/team A (0-1)
  */
-export function expectedScore(ratingA, ratingB) {
-    return 1.0 / (1.0 + Math.pow(10, (ratingB - ratingA) / 400));
+export function expectedScore(ratingA, ratingB, ratingOffsetA = 0) {
+    return 1.0 / (1.0 + Math.pow(10, (ratingB - (ratingA + ratingOffsetA)) / 400));
+}
+
+/**
+ * Calculate expected score for Good against Evil including Good's baseline win-rate prior.
+ * At equal ratings (goodRating === evilRating), returns BASE_GOOD_WIN_RATE (0.53).
+ * @param {number} goodRating - Average rating of Good team
+ * @param {number} evilRating - Average rating of Evil team
+ * @returns {number} Expected score for Good (0-1)
+ */
+export function expectedGoodScore(goodRating, evilRating) {
+    return expectedScore(goodRating, evilRating, GOOD_ELO_OFFSET);
 }
 
 /**
@@ -32,7 +51,10 @@ export class Player {
     constructor(name) {
         this.name = name;
         this.currentRating = DEFAULT_RATING;
+        this.goodRating = DEFAULT_RATING;
+        this.evilRating = DEFAULT_RATING;
         this.ratingHistory = [];
+        this.splitRatingHistory = [];
         this.gameHistory = [];
         this.gamesOverall = 0;
         this.winsOverall = 0;
@@ -43,10 +65,14 @@ export class Player {
         this.winsEvil = 0;
     }
 
+    get avgRating() {
+        return (this.goodRating + this.evilRating) / 2;
+    }
+
     /**
      * Record a single game for this player.
      */
-    recordGame(gameNumber, date, team, role, win, ratingBefore, ratingAfter, initialTeam = null, roles = null, roleAssignments = null, winningTeam = null) {
+    recordGame(gameNumber, date, team, role, win, ratingBefore, ratingAfter, initialTeam = null, roles = null, roleAssignments = null, winningTeam = null, splitSnapshot = null) {
         if (roles === null) {
             roles = [role];
         }
@@ -69,6 +95,14 @@ export class Player {
             initialTeam,
             roles,
             roleAssignments: assignments,
+            ...(splitSnapshot ? {
+                goodRatingBefore: splitSnapshot.goodBefore,
+                goodRatingAfter: splitSnapshot.goodAfter,
+                evilRatingBefore: splitSnapshot.evilBefore,
+                evilRatingAfter: splitSnapshot.evilAfter,
+                avgRatingBefore: (splitSnapshot.goodBefore + splitSnapshot.evilBefore) / 2,
+                avgRatingAfter: (splitSnapshot.goodAfter + splitSnapshot.evilAfter) / 2,
+            } : {}),
         };
         this.gameHistory.push(record);
 
@@ -80,13 +114,13 @@ export class Player {
         if (assignmentTeams.size === 1) {
             this.gamesOverallDecisive += 1;
         }
-        for (const team of assignmentTeams) {
-            if (team === "Good") {
+        for (const seatTeam of assignmentTeams) {
+            if (seatTeam === "Good") {
                 this.gamesGood += 1;
-                if (team === winningTeam) this.winsGood += 1;
-            } else if (team === "Evil") {
+                if (seatTeam === winningTeam) this.winsGood += 1;
+            } else if (seatTeam === "Evil") {
                 this.gamesEvil += 1;
-                if (team === winningTeam) this.winsEvil += 1;
+                if (seatTeam === winningTeam) this.winsEvil += 1;
             }
         }
 
@@ -99,6 +133,21 @@ export class Player {
             gameNumber,
             date,
             rating: ratingAfter,
+            overallWinPct: overallPct,
+            goodWinPct: goodPct,
+            evilWinPct: evilPct,
+        });
+
+        const goodAfter = splitSnapshot ? splitSnapshot.goodAfter : this.goodRating;
+        const evilAfter = splitSnapshot ? splitSnapshot.evilAfter : this.evilRating;
+        const avgAfter = (goodAfter + evilAfter) / 2;
+        this.splitRatingHistory.push({
+            gameNumber,
+            date,
+            rating: avgAfter,
+            avgRating: avgAfter,
+            goodRating: goodAfter,
+            evilRating: evilAfter,
             overallWinPct: overallPct,
             goodWinPct: goodPct,
             evilWinPct: evilPct,
@@ -121,9 +170,11 @@ export class Player {
  * Calculate average rating for a team.
  * @param {Array} teamList - Array of player objects with name field
  * @param {Object} players - Map of player name to Player object
+ * @param {Map|null} trackedGamesBeforeThisGame - Map of player appearances before this game
+ * @param {'single'|'Good'|'Evil'} mode - Rating pool to average
  * @returns {number} Average rating of the team
  */
-function teamAverage(teamList, players, trackedGamesBeforeThisGame) {
+function teamAverage(teamList, players, trackedGamesBeforeThisGame, mode = 'single') {
     if (!teamList || teamList.length === 0) {
         return DEFAULT_RATING;
     }
@@ -132,7 +183,12 @@ function teamAverage(teamList, players, trackedGamesBeforeThisGame) {
         const player = players[p.name];
         const gamesBeforeThisGame = trackedGamesBeforeThisGame?.get(p.name) ?? player.gamesOverall;
         const discount = experiencedPlayers.has(p.name) ? 0 : (NEWCOMER_DISCOUNTS[gamesBeforeThisGame] ?? 0);
-        return acc + player.currentRating - discount;
+        const baseRating = mode === 'Good'
+            ? player.goodRating
+            : mode === 'Evil'
+                ? player.evilRating
+                : player.currentRating;
+        return acc + baseRating - discount;
     }, 0);
     return sum / teamList.length;
 }
@@ -143,9 +199,7 @@ function ratingSeatsForPlayer(player) {
     const seats = assignments.length ? assignments : [player].filter(hasTeam);
     return seats.map(seat => {
         const role = seat.role || (Array.isArray(seat.roles) ? seat.roles.at(-1) : '') || '';
-        const rolesInPlay = Array.isArray(seat.roles_in_play) ? seat.roles_in_play : [];
-        const politician = [role, ...rolesInPlay].some(name => canonicalRoleInput(name) === 'Politician');
-        return { name: player.name, role, team: seat.team, expectedTeam: politician ? 'Good' : seat.team };
+        return { name: player.name, role, team: seat.team, expectedTeam: seat.team };
     });
 }
 
@@ -169,13 +223,9 @@ function getTrackedGamesBeforeEachGame(gameLog) {
     return gamesBefore;
 }
 
-/**
- * Recalculate all player ratings by replaying the game log.
- * @param {Array} gameLog - Array of game records
- * @returns {Object} Map of player name to Player object with calculated stats
- */
-export function recalcAll(gameLog, trackingHistory = gameLog) {
+function replayGames(gameLog, trackingHistory = gameLog) {
     const players = {};
+    const gameOdds = new Map();
 
     // Sort games chronologically by game_id
     const sortedGames = [...gameLog].sort((a, b) => a.game_id - b.game_id);
@@ -183,25 +233,55 @@ export function recalcAll(gameLog, trackingHistory = gameLog) {
 
     for (const game of sortedGames) {
         // Ensure all players exist
-        for (const p of game.players) {
+        for (const p of (game.players || [])) {
             if (!players[p.name]) {
                 players[p.name] = new Player(p.name);
             }
         }
 
-        const seatsByPlayer = new Map(game.players.map(p => [p, ratingSeatsForPlayer(p)]));
+        const seatsByPlayer = new Map((game.players || []).map(p => [p, ratingSeatsForPlayer(p)]));
         const ratingSeats = [...seatsByPlayer.values()].flat();
         const teamGood = ratingSeats.filter(seat => seat.expectedTeam === "Good");
         const teamEvil = ratingSeats.filter(seat => seat.expectedTeam === "Evil");
 
-        // Calculate team averages
+        // Calculate team averages (single-pool for backward compatibility + split Good/Evil Elo)
         const trackedGamesBeforeThisGame = trackedGamesBeforeEachGame.get(game.game_id);
-        const avgGood = teamAverage(teamGood, players, trackedGamesBeforeThisGame);
-        const avgEvil = teamAverage(teamEvil, players, trackedGamesBeforeThisGame);
+        const avgGood = teamAverage(teamGood, players, trackedGamesBeforeThisGame, 'single');
+        const avgEvil = teamAverage(teamEvil, players, trackedGamesBeforeThisGame, 'single');
 
-        // Calculate expected scores
-        const expGood = expectedScore(avgGood, avgEvil);
+        const splitAvgGood = teamAverage(teamGood, players, trackedGamesBeforeThisGame, 'Good');
+        const splitAvgEvil = teamAverage(teamEvil, players, trackedGamesBeforeThisGame, 'Evil');
+
+        // Calculate expected scores (with Good's baseline win-rate prior)
+        const expGood = expectedGoodScore(avgGood, avgEvil);
         const expEvil = 1.0 - expGood;
+
+        const splitExpGood = expectedGoodScore(splitAvgGood, splitAvgEvil);
+        const splitExpEvil = 1.0 - splitExpGood;
+
+        const hasOdds = teamGood.length > 0 && teamEvil.length > 0;
+        const goodExpectedPct = splitExpGood * 100;
+        const evilExpectedPct = splitExpEvil * 100;
+        const winnerExpectedPct = game.winning_team === "Good" ? goodExpectedPct : evilExpectedPct;
+        const effectiveAvgGood = splitAvgGood + GOOD_ELO_OFFSET;
+        const underdogDeficit = game.winning_team === "Good"
+            ? (splitAvgEvil - effectiveAvgGood)
+            : (effectiveAvgGood - splitAvgEvil);
+
+        gameOdds.set(game.game_id, {
+            gameId: game.game_id,
+            hasOdds,
+            goodExpectedPct,
+            evilExpectedPct,
+            winnerExpectedPct,
+            isUpset: hasOdds && winnerExpectedPct < 50 - 1e-6,
+            isNotableUpset: hasOdds && winnerExpectedPct < 45 - 1e-6,
+            avgGoodElo: splitAvgGood,
+            avgEvilElo: splitAvgEvil,
+            eloGap: Math.abs(splitAvgGood - splitAvgEvil),
+            underdogDeficit,
+            winningTeam: game.winning_team,
+        });
 
         // Determine results
         const resultGood = game.winning_team === "Good" ? 1 : 0;
@@ -219,6 +299,21 @@ export function recalcAll(gameLog, trackingHistory = gameLog) {
 
             const newRating = ratingBefore + delta;
             player.currentRating = newRating;
+
+            const goodBefore = player.goodRating;
+            const evilBefore = player.evilRating;
+            const goodDelta = seats.reduce((sum, seat) => {
+                if (seat.team !== "Good") return sum;
+                return sum + ELO_K_FACTOR_GOOD * (resultGood - splitExpGood);
+            }, 0);
+            const evilDelta = seats.reduce((sum, seat) => {
+                if (seat.team !== "Evil") return sum;
+                return sum + ELO_K_FACTOR_EVIL * (resultEvil - splitExpEvil);
+            }, 0);
+            const goodAfter = goodBefore + goodDelta;
+            const evilAfter = evilBefore + evilDelta;
+            player.goodRating = goodAfter;
+            player.evilRating = evilAfter;
 
             const teams = new Set(seats.map(seat => seat.team));
             const recordTeam = teams.size > 1 ? "Both" : (teams.values().next().value || p.team);
@@ -240,12 +335,32 @@ export function recalcAll(gameLog, trackingHistory = gameLog) {
                     team: seat.team,
                     initial_team: p.initial_team || seat.team
                 })),
-                game.winning_team
+                game.winning_team,
+                { goodBefore, goodAfter, evilBefore, evilAfter }
             );
         }
     }
 
-    return players;
+    return { players, gameOdds };
+}
+
+/**
+ * Recalculate all player ratings by replaying the game log.
+ * @param {Array} gameLog - Array of game records
+ * @returns {Object} Map of player name to Player object with calculated stats
+ */
+export function recalcAll(gameLog, trackingHistory = gameLog) {
+    return replayGames(gameLog, trackingHistory).players;
+}
+
+/**
+ * Compute pregame Elo win probabilities for every game using split Good/Evil Elo.
+ * @param {Array} gameLog - Array of game records
+ * @param {Array} trackingHistory - Full game history for provisional tracking
+ * @returns {Map<number, Object>} Map from game_id to pregame win odds snapshot
+ */
+export function computeGameOdds(gameLog, trackingHistory = gameLog) {
+    return replayGames(gameLog, trackingHistory).gameOdds;
 }
 
 /**
@@ -261,7 +376,7 @@ export function pctToStr(value) {
 }
 
 /**
- * Get leaderboard data from players object.
+ * Get leaderboard data from players object, sorted by average of Good Elo and Evil Elo.
  * @param {Object} players - Map of player name to Player object
  * @param {number} minGames - Minimum games required to appear on leaderboard
  * @returns {Array} Sorted array of player data for leaderboard
@@ -275,20 +390,27 @@ export function getLeaderboard(players, minGames = MIN_GAMES_FOR_LEADERBOARD) {
         }
 
         const winPcts = player.getWinPercentages();
+        const avgRating = (player.goodRating + player.evilRating) / 2;
 
         leaderboard.push({
             name: player.name,
-            rating: player.currentRating,
+            rating: avgRating,
+            avgRating,
+            goodRating: player.goodRating,
+            evilRating: player.evilRating,
+            singleRating: player.currentRating,
             gamesPlayed: player.gamesOverall,
             overallWinPct: winPcts.overall,
             goodWinPct: winPcts.good,
             evilWinPct: winPcts.evil,
-            ratingHistory: player.ratingHistory,
+            ratingHistory: player.splitRatingHistory.length ? player.splitRatingHistory : player.ratingHistory,
+            splitRatingHistory: player.splitRatingHistory,
+            singleRatingHistory: player.ratingHistory,
             gameHistory: player.gameHistory,
         });
     }
 
-    // Sort by rating (highest first)
+    // Sort by average of Good Elo and Evil Elo (highest first)
     leaderboard.sort((a, b) => b.rating - a.rating);
 
     // Add rank
@@ -311,7 +433,9 @@ export function getRatingDelta(player, startGame, endGame) {
         return null;
     }
 
-    const history = player.ratingHistory;
+    const history = (player.splitRatingHistory && player.splitRatingHistory.length)
+        ? player.splitRatingHistory
+        : player.ratingHistory;
     if (!history || history.length === 0) {
         return null;
     }

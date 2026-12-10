@@ -1,9 +1,12 @@
-import { fetchGames } from './supabase.js?v=audit-v2-2026-11-09';
-import { getLanguage, tr } from './i18n.mjs?v=player-stats-2026-12-06';
-import { translateRole } from './roleTranslations.mjs?v=player-stats-2026-12-06';
+import { fetchGames } from './supabase.js?v=2026-12-08';
+import SITE_CONFIG from './site-config.js?v=2026-12-08';
+import { getLanguage, tr } from './i18n.mjs?v=2026-12-08';
+import { translateRole } from './roleTranslations.mjs?v=2026-12-08';
+import { computeGameOdds } from './elo.js?v=2026-12-08';
 
 const $ = id => document.getElementById(id);
 let games = [];
+let gameOdds = new Map();
 let loading = true;
 let failed = false;
 
@@ -18,7 +21,9 @@ const copy = {
     simultaneous: ['Roles in play', 'Роли одновременно'], seats: ['Seats', 'Места'],
     teamChange: ['Team change', 'Смена стороны'], modifiers: ['Modifiers', 'Модификаторы'], unassigned: ['Roles in play, unassigned', 'Роли в игре без привязки к игроку'],
     none: ['None', 'Нет'], goodWon: ['Good won', 'Победа добра'], evilWon: ['Evil won', 'Победа зла'],
-    unknown: ['Unknown', 'Неизвестно'], noDate: ['Date not recorded', 'Дата не указана']
+    unknown: ['Unknown', 'Неизвестно'], noDate: ['Date not recorded', 'Дата не указана'],
+    pregameOdds: ['Pregame odds', 'Шансы до игры'], upset: ['Upset', 'Апсет'],
+    pregameElo: ['Pregame avg Elo', 'Средний Эло до игры'], goodShort: ['Good', 'Добро'], evilShort: ['Evil', 'Зло']
 };
 const label = key => copy[key][getLanguage() === 'ru' ? 1 : 0];
 const node = (tag, className, text) => {
@@ -97,14 +102,27 @@ function gameCard(game, expanded) {
     const card = node('details', 'game-card'); card.dataset.gameId = game.game_id; card.open = expanded;
     const summary = node('summary');
     const title = node('div', 'game-title'); title.append(node('span', 'game-id', `#${game.game_id}`), document.createTextNode(game.game_mode || label('unknown')));
+    const badges = node('div', 'game-badges');
+    const odds = gameOdds.get(game.game_id);
+    if (odds && odds.hasOdds && odds.isNotableUpset) {
+        badges.appendChild(node('span', 'game-upset-badge', `${label('upset')} · ${odds.winnerExpectedPct.toFixed(0)}%`));
+    }
     const result = node('span', 'game-result ' + (game.winning_team === 'Good' ? 'good' : 'evil'), game.winning_team === 'Good' ? label('goodWon') : label('evilWon'));
+    badges.appendChild(result);
     const date = game.date && !Number.isNaN(Date.parse(game.date)) ? new Date(game.date).toLocaleDateString(getLanguage() === 'ru' ? 'ru-RU' : undefined) : label('noDate');
     const playerCount = (game.players || []).length;
     const seats = (game.players || []).reduce((sum, player) => sum + (Array.isArray(player.role_assignments) && player.role_assignments.length ? player.role_assignments.length : 1), 0);
     const seatsText = seats !== playerCount ? ` · ${label('seats')}: ${seats}` : '';
-    const meta = node('div', 'game-meta', `${date} · ${label('storyteller')}: ${clean(game.story_teller).replace(/\+/g, ', ') || '—'} · ${label('players')}: ${playerCount}${seatsText}`);
-    summary.append(title, result, meta); card.appendChild(summary);
-    const body = node('div', 'game-details'); body.appendChild(node('h3', '', label('players')));
+    const oddsText = odds && odds.hasOdds
+        ? ` · ${label('pregameOdds')}: ${label('goodShort')} ${odds.goodExpectedPct.toFixed(0)}% / ${label('evilShort')} ${odds.evilExpectedPct.toFixed(0)}%`
+        : '';
+    const meta = node('div', 'game-meta', `${date} · ${label('storyteller')}: ${clean(game.story_teller).replace(/\+/g, ', ') || '—'} · ${label('players')}: ${playerCount}${seatsText}${oddsText}`);
+    summary.append(title, badges, meta); card.appendChild(summary);
+    const body = node('div', 'game-details');
+    if (odds && odds.hasOdds) {
+        body.appendChild(node('div', 'game-odds-detail', `${label('pregameElo')}: ${label('goodShort')} ${odds.avgGoodElo.toFixed(1)} vs ${label('evilShort')} ${odds.avgEvilElo.toFixed(1)} · ${label('pregameOdds')}: ${label('goodShort')} ${odds.goodExpectedPct.toFixed(1)}% / ${label('evilShort')} ${odds.evilExpectedPct.toFixed(1)}%`));
+    }
+    body.appendChild(node('h3', '', label('players')));
     const players = node('div', 'game-players');
     for (const player of game.players || []) players.appendChild(playerDetails(player));
     body.appendChild(players);
@@ -144,10 +162,14 @@ function render() {
     else for (const game of filtered) list.appendChild(gameCard(game, expanded.has(String(game.game_id))));
 }
 
+const headerTitle = document.querySelector('header h1');
+if (headerTitle && SITE_CONFIG.communityName) {
+    headerTitle.textContent = `${SITE_CONFIG.communityName} Games`;
+}
 for (const id of ['games-search', 'games-script', 'games-storyteller', 'games-winner']) {
     $(id).addEventListener(id === 'games-search' ? 'input' : 'change', render);
 }
 window.addEventListener('botc:languagechange', render);
 render();
-try { games = await fetchGames(); } catch (error) { console.error('Unable to load game history:', error); failed = true; }
+try { games = await fetchGames(); gameOdds = computeGameOdds(games, games); } catch (error) { console.error('Unable to load game history:', error); failed = true; }
 loading = false; render();

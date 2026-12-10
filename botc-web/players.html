@@ -5,12 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>BOTC Player Stats</title>
     <meta name="description" content="Personal player statistics and played official characters for Blood on the Clocktower">
-
     <!-- Styles -->
-    <link rel="stylesheet" href="css/styles.css?v=simultaneous-role-elo-2026-11-09">
-    <link rel="stylesheet" href="css/analytics.css?v=min-5-analytics-2026-11-09">
-    <link rel="stylesheet" href="css/players.css?v=player-stats-2026-12-06b">
-    <link rel="stylesheet" href="css/i18n.css?v=monsta-2026-11-16">
+    <link rel="stylesheet" href="css/styles.css?v=2026-12-08">
+    <link rel="stylesheet" href="css/analytics.css?v=2026-12-08">
+    <link rel="stylesheet" href="css/players.css?v=2026-12-08">
+    <link rel="stylesheet" href="css/i18n.css?v=2026-12-08">
 
     <!-- Loading watchdog -->
     <script>
@@ -60,7 +59,7 @@
     </script>
 </head>
 <body>
-    <div class="container players-container">
+    <div class="container">
         <!-- Header -->
         <header>
             <h1>BOTC Player Stats</h1>
@@ -158,6 +157,53 @@
                         <div class="stat-value" id="player-chars-played">0/156</div>
                         <div class="stat-label">Characters Played</div>
                         <div class="stat-detail" id="player-chars-pct">0%</div>
+                    </div>
+                </div>
+
+                <!-- Separate Good/Evil Elo, Peak/Lowest, Streaks & Last-10 Form -->
+                <div class="player-elo-form-grid">
+                    <div class="player-stat-card">
+                        <div class="stat-value" id="player-avg-elo">1500.0</div>
+                        <div class="stat-label">Avg Elo</div>
+                        <div class="stat-detail" id="player-peak-low-detail" data-i18n-skip>Peak — · Low —</div>
+                    </div>
+                    <div class="player-stat-card good">
+                        <div class="stat-value" id="player-good-elo">1500.0</div>
+                        <div class="stat-label">Good Elo</div>
+                        <div class="stat-detail" id="player-good-elo-diff" data-i18n-skip>0.0 vs 1500</div>
+                    </div>
+                    <div class="player-stat-card evil">
+                        <div class="stat-value" id="player-evil-elo">1500.0</div>
+                        <div class="stat-label">Evil Elo</div>
+                        <div class="stat-detail" id="player-evil-elo-diff" data-i18n-skip>0.0 vs 1500</div>
+                    </div>
+                    <div class="player-stat-card">
+                        <div class="stat-value" id="player-current-streak">-</div>
+                        <div class="stat-label">Current Streak</div>
+                        <div class="stat-detail" id="player-best-streaks" data-i18n-skip>Best — · Worst —</div>
+                    </div>
+                    <div class="player-stat-card form-card">
+                        <div class="stat-value" id="player-last10-record">-</div>
+                        <div class="stat-label">Last 10 Games</div>
+                        <div class="form-chips" id="player-last10-chips" data-i18n-skip></div>
+                    </div>
+                </div>
+
+                <!-- Auto-computed Best Teammates & Biggest Rivals -->
+                <div class="player-connections-grid">
+                    <div class="player-connection-card">
+                        <div class="connection-header">
+                            <h3>Best Teammates</h3>
+                            <span class="connection-meta" id="player-teammates-meta" data-i18n-skip></span>
+                        </div>
+                        <div id="player-best-teammates" class="connection-list"></div>
+                    </div>
+                    <div class="player-connection-card">
+                        <div class="connection-header">
+                            <h3>Biggest Rivals</h3>
+                            <span class="connection-meta" id="player-rivals-meta" data-i18n-skip></span>
+                        </div>
+                        <div id="player-biggest-rivals" class="connection-list"></div>
                     </div>
                 </div>
             </div>
@@ -319,8 +365,8 @@
     </div>
 
     <!-- Application Scripts -->
-    <script type="module" src="js/playersApp.js?v=player-stats-2026-12-06b"></script>
-    <script type="module" src="js/i18n.mjs?v=player-stats-2026-12-06"></script>
-    <script src="js/settings.js?v=monsta-2026-11-16"></script>
+    <script type="module" src="js/playersApp.js?v=2026-12-08"></script>
+    <script type="module" src="js/i18n.mjs?v=2026-12-08"></script>
+    <script src="js/settings.js?v=2026-12-08"></script>
 </body>
 </html>

@@ -2,7 +2,7 @@
  * Official Blood on the Clocktower character catalog (156 playable characters).
  *
  * Includes only official Townsfolk (69), Outsiders (23), Minions (27),
- * Demons (19), and Travelers (18). Homebrew, fan, Fabled, and Loric roles are
+ * Demons (19), and Travellers (18). Homebrew, fan, Fabled, and Loric roles are
  * intentionally excluded.
  *
  * Official character artwork is served from The Pandemonium Institute's public
@@ -10,7 +10,7 @@
  */
 
 import { canonicalCharacterName, characterRoleKey } from './roleNames.mjs?v=monsta-2026-11-16';
-import { translateRole } from './roleTranslations.mjs?v=player-stats-2026-12-06';
+import { translateRole } from './roleTranslations.mjs?v=2026-12-08';
 
 export const OFFICIAL_ICON_BASE_URL = 'https://release.botc.app/resources/characters';
 
@@ -32,7 +32,7 @@ export const OFFICIAL_CHARACTER_GROUPS = [
     { key: 'Outsiders', label: 'Outsiders', columns: 3 },
     { key: 'Minions', label: 'Minions', columns: 3 },
     { key: 'Demons', label: 'Demons', columns: 3 },
-    { key: 'Travelers', label: 'Travelers', columns: 3 },
+    { key: 'Travellers', label: 'Travellers', columns: 3 },
 ];
 
 export const OFFICIAL_CHARACTERS = [
@@ -182,25 +182,25 @@ export const OFFICIAL_CHARACTERS = [
     { id: 'yaggababble', name: 'Yaggababble', edition: 'carousel', team: 'Demons' },
     { id: 'zombuul', name: 'Zombuul', edition: 'bmr', team: 'Demons' },
 
-    // Travelers (18)
-    { id: 'apprentice', name: 'Apprentice', edition: 'bmr', team: 'Travelers' },
-    { id: 'barista', name: 'Barista', edition: 'snv', team: 'Travelers' },
-    { id: 'beggar', name: 'Beggar', edition: 'tb', team: 'Travelers' },
-    { id: 'bishop', name: 'Bishop', edition: 'bmr', team: 'Travelers' },
-    { id: 'bonecollector', name: 'Bone Collector', edition: 'snv', team: 'Travelers' },
-    { id: 'bureaucrat', name: 'Bureaucrat', edition: 'tb', team: 'Travelers' },
-    { id: 'butcher', name: 'Butcher', edition: 'snv', team: 'Travelers' },
-    { id: 'cacklejack', name: 'Cacklejack', edition: 'carousel', team: 'Travelers' },
-    { id: 'deviant', name: 'Deviant', edition: 'snv', team: 'Travelers' },
-    { id: 'gangster', name: 'Gangster', edition: 'carousel', team: 'Travelers' },
-    { id: 'gnome', name: 'Gnome', edition: 'carousel', team: 'Travelers' },
-    { id: 'gunslinger', name: 'Gunslinger', edition: 'tb', team: 'Travelers' },
-    { id: 'harlot', name: 'Harlot', edition: 'snv', team: 'Travelers' },
-    { id: 'judge', name: 'Judge', edition: 'bmr', team: 'Travelers' },
-    { id: 'matron', name: 'Matron', edition: 'bmr', team: 'Travelers' },
-    { id: 'scapegoat', name: 'Scapegoat', edition: 'tb', team: 'Travelers' },
-    { id: 'thief', name: 'Thief', edition: 'tb', team: 'Travelers' },
-    { id: 'voudon', name: 'Voudon', edition: 'bmr', team: 'Travelers' },
+    // Travellers (18)
+    { id: 'apprentice', name: 'Apprentice', edition: 'bmr', team: 'Travellers' },
+    { id: 'barista', name: 'Barista', edition: 'snv', team: 'Travellers' },
+    { id: 'beggar', name: 'Beggar', edition: 'tb', team: 'Travellers' },
+    { id: 'bishop', name: 'Bishop', edition: 'bmr', team: 'Travellers' },
+    { id: 'bonecollector', name: 'Bone Collector', edition: 'snv', team: 'Travellers' },
+    { id: 'bureaucrat', name: 'Bureaucrat', edition: 'tb', team: 'Travellers' },
+    { id: 'butcher', name: 'Butcher', edition: 'snv', team: 'Travellers' },
+    { id: 'cacklejack', name: 'Cacklejack', edition: 'carousel', team: 'Travellers' },
+    { id: 'deviant', name: 'Deviant', edition: 'snv', team: 'Travellers' },
+    { id: 'gangster', name: 'Gangster', edition: 'carousel', team: 'Travellers' },
+    { id: 'gnome', name: 'Gnome', edition: 'carousel', team: 'Travellers' },
+    { id: 'gunslinger', name: 'Gunslinger', edition: 'tb', team: 'Travellers' },
+    { id: 'harlot', name: 'Harlot', edition: 'snv', team: 'Travellers' },
+    { id: 'judge', name: 'Judge', edition: 'bmr', team: 'Travellers' },
+    { id: 'matron', name: 'Matron', edition: 'bmr', team: 'Travellers' },
+    { id: 'scapegoat', name: 'Scapegoat', edition: 'tb', team: 'Travellers' },
+    { id: 'thief', name: 'Thief', edition: 'tb', team: 'Travellers' },
+    { id: 'voudon', name: 'Voudon', edition: 'bmr', team: 'Travellers' },
 ];
 
 const OFFICIAL_BY_ID = new Map(OFFICIAL_CHARACTERS.map(char => [char.id, char]));

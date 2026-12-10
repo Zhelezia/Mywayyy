@@ -3,22 +3,24 @@
  * Clocktracker-style Played Official Characters panel.
  */
 
-import { fetchGames, fetchScripts, isDemoMode } from './supabase.js?v=audit-v2-2026-11-09';
+import { fetchGames, fetchScripts, isDemoMode } from './supabase.js?v=2026-12-08';
 import { setScriptCategories } from './config.js?v=monsta-2026-11-16';
-import SITE_CONFIG from './site-config.js';
-import { tr, getLanguage } from './i18n.mjs?v=player-stats-2026-12-06';
+import SITE_CONFIG from './site-config.js?v=2026-12-08';
+import { tr, getLanguage } from './i18n.mjs?v=2026-12-08';
 import { isChaoticScript, getChaoticScriptNames } from './scriptTraits.mjs?v=chaotic-names-2026-12-03';
 import { characterRoleKey } from './roleNames.mjs?v=monsta-2026-11-16';
+import { recalcAll } from './elo.js?v=2026-12-08';
+import { computePlayerFormAndElo, computePlayerConnections } from './advancedStats.mjs?v=2026-12-08';
 import {
     StorytellerAnalytics,
     extractStorytellers,
     getCharacterRoleType,
     startingRoleSeats,
-} from './analytics.js?v=role-final-team-2026-11-16';
+} from './analytics.js?v=2026-12-08';
 import {
     buildPlayedOfficialCharacters,
     compactCharacterKey,
-} from './officialCharacters.mjs?v=player-stats-2026-12-06';
+} from './officialCharacters.mjs?v=2026-12-08';
 
 const SELECTED_PLAYER_STORAGE_KEY = 'botc_selected_player';
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -48,6 +50,7 @@ function playerHasOfficialCharacter(player, officialId) {
 let allGames = [];
 let scriptsForTraits = [];
 let currentAnalytics = null;
+let currentEloPlayers = {};
 let currentCharSort = 'edition';
 let currentSortColumn = {};
 let currentSortAscending = {};
@@ -57,7 +60,7 @@ let copyResetTimer = null;
 // INITIALIZATION
 // ==========================================
 
-document.addEventListener('DOMContentLoaded', async () => {
+async function initPlayersPage() {
     try {
         updateLocalizedCopy();
         await loadData();
@@ -69,7 +72,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         console.error('Failed to initialize player stats:', error);
         showError();
     }
-});
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initPlayersPage, { once: true });
+} else {
+    initPlayersPage();
+}
 
 window.addEventListener('botc:languagechange', () => {
     updateLocalizedCopy();
@@ -105,18 +114,21 @@ async function loadData() {
         document.querySelector('.container').prepend(banner);
     }
 
-    try {
-        const scripts = await fetchScripts();
-        scriptsForTraits = scripts;
-        setScriptCategories(scripts);
-    } catch (e) {
-        console.warn('Could not load scripts for categorization:', e);
-    }
+    const [scripts, games] = await Promise.all([
+        fetchScripts().catch(e => {
+            console.warn('Could not load scripts for categorization:', e);
+            return [];
+        }),
+        fetchGames(),
+    ]);
 
-    allGames = await fetchGames();
+    scriptsForTraits = scripts;
+    setScriptCategories(scripts);
+    allGames = games;
     updateChaoticFilterExplanation();
 
     currentAnalytics = new StorytellerAnalytics(getFilteredGames(), 'All');
+    currentEloPlayers = recalcAll(currentAnalytics.games, allGames);
 
     populateStorytellerDropdown();
     populatePlayerDropdown();
@@ -300,6 +312,7 @@ function onFilterChange() {
         modifierFilter,
         gameTypeFilter
     );
+    currentEloPlayers = recalcAll(currentAnalytics.games, allGames);
 
     populatePlayerDropdown(selectedPlayer);
     updatePlayerView();
@@ -356,8 +369,159 @@ function updatePlayerView() {
         : '0.0';
     document.getElementById('player-chars-pct').textContent = `${completionPct}%`;
 
+    updatePlayerEloAndForm(playerName);
+    updatePlayerConnections(playerName);
     updatePlayerScriptsTable(stats, playerName);
     updatePlayerRolesTable(stats, playerName);
+}
+
+function updatePlayerEloAndForm(playerName) {
+    const ru = getLanguage() === 'ru';
+    const eloRecord = currentEloPlayers[playerName] || null;
+    const form = computePlayerFormAndElo(eloRecord);
+
+    const fmtDiff = val => {
+        if (val === null) return '—';
+        const diff = val - 1500;
+        const sign = diff >= 0 ? '+' : '';
+        return ru ? `${sign}${diff.toFixed(1)} от 1500` : `${sign}${diff.toFixed(1)} vs 1500`;
+    };
+
+    document.getElementById('player-avg-elo').textContent = form.avgElo !== null ? form.avgElo.toFixed(1) : '—';
+    document.getElementById('player-good-elo').textContent = form.goodElo !== null ? form.goodElo.toFixed(1) : '—';
+    document.getElementById('player-evil-elo').textContent = form.evilElo !== null ? form.evilElo.toFixed(1) : '—';
+    document.getElementById('player-good-elo-diff').textContent = fmtDiff(form.goodElo);
+    document.getElementById('player-evil-elo-diff').textContent = fmtDiff(form.evilElo);
+
+    const peakLowEl = document.getElementById('player-peak-low-detail');
+    if (peakLowEl) {
+        if (form.peakElo !== null && form.lowestElo !== null) {
+            peakLowEl.textContent = ru
+                ? `Пик ${form.peakElo.toFixed(1)} (#${form.peakGameId}) · Мин ${form.lowestElo.toFixed(1)} (#${form.lowestGameId})`
+                : `Peak ${form.peakElo.toFixed(1)} (#${form.peakGameId}) · Low ${form.lowestElo.toFixed(1)} (#${form.lowestGameId})`;
+        } else {
+            peakLowEl.textContent = ru ? 'Пик — · Мин —' : 'Peak — · Low —';
+        }
+    }
+
+    const streakEl = document.getElementById('player-current-streak');
+    if (streakEl) {
+        if (form.currentStreak) {
+            const label = form.currentStreak.type === 'W'
+                ? (ru ? `${form.currentStreak.count} В` : `${form.currentStreak.count}W`)
+                : (ru ? `${form.currentStreak.count} П` : `${form.currentStreak.count}L`);
+            streakEl.textContent = label;
+            streakEl.className = `stat-value ${form.currentStreak.type === 'W' ? 'good-text' : 'evil-text'}`;
+        } else {
+            streakEl.textContent = '—';
+            streakEl.className = 'stat-value';
+        }
+    }
+
+    const bestStreaksEl = document.getElementById('player-best-streaks');
+    if (bestStreaksEl) {
+        bestStreaksEl.textContent = ru
+            ? `Макс.: ${form.longestWinStreak} В · ${form.longestLossStreak} П`
+            : `Best ${form.longestWinStreak}W · Worst ${form.longestLossStreak}L`;
+    }
+
+    const last10RecordEl = document.getElementById('player-last10-record');
+    const last10ChipsEl = document.getElementById('player-last10-chips');
+    if (last10RecordEl && last10ChipsEl) {
+        if (form.last10.games > 0) {
+            last10RecordEl.textContent = `${form.last10.wins}-${form.last10.losses} (${form.last10.winPct.toFixed(0)}%)`;
+            last10ChipsEl.replaceChildren();
+            for (const item of form.last10.results) {
+                const chip = document.createElement('span');
+                chip.className = `form-chip ${item.win ? 'win' : 'loss'}`;
+                chip.textContent = item.win ? (ru ? 'В' : 'W') : (ru ? 'П' : 'L');
+                chip.title = ru
+                    ? `Игра #${item.gameNumber}: ${item.win ? 'Победа' : 'Поражение'}`
+                    : `Game #${item.gameNumber}: ${item.win ? 'Win' : 'Loss'}`;
+                last10ChipsEl.appendChild(chip);
+            }
+        } else {
+            last10RecordEl.textContent = '—';
+            last10ChipsEl.replaceChildren();
+        }
+    }
+}
+
+function updatePlayerConnections(playerName) {
+    const ru = getLanguage() === 'ru';
+    const { bestTeammates, biggestRivals, teammateMinGames, rivalMinGames } = computePlayerConnections(
+        currentAnalytics.games,
+        playerName,
+        { minGames: 3, limit: 3 }
+    );
+
+    const gamesById = new Map(currentAnalytics.games.map(g => [g.game_id, g]));
+    const displaySelf = playerName.replace(/_/g, ' ');
+
+    const tmMeta = document.getElementById('player-teammates-meta');
+    if (tmMeta) {
+        tmMeta.textContent = bestTeammates.length
+            ? (ru ? `В одной команде · от ${teammateMinGames} игр` : `Same team · min ${teammateMinGames} games`)
+            : '';
+    }
+    const rvMeta = document.getElementById('player-rivals-meta');
+    if (rvMeta) {
+        rvMeta.textContent = biggestRivals.length
+            ? (ru ? `В разных командах · от ${rivalMinGames} игр` : `Opposite teams · min ${rivalMinGames} games`)
+            : '';
+    }
+
+    const renderList = (containerId, entries, mode) => {
+        const container = document.getElementById(containerId);
+        if (!container) return;
+        container.replaceChildren();
+
+        if (!entries.length) {
+            const empty = document.createElement('p');
+            empty.className = 'connection-empty';
+            empty.textContent = ru ? 'Недостаточно совместных игр' : 'Not enough shared games yet';
+            container.appendChild(empty);
+            return;
+        }
+
+        entries.forEach((entry, idx) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = `connection-row ${mode}`;
+            const displayOther = entry.name.replace(/_/g, ' ');
+            const pctClass = mode === 'teammate' ? 'good-text' : 'evil-text';
+            const ruGamesWord = n => {
+                const mod100 = Math.abs(n) % 100;
+                const mod10 = mod100 % 10;
+                if (mod100 > 10 && mod100 < 20) return 'игр';
+                if (mod10 === 1) return 'игра';
+                if (mod10 >= 2 && mod10 <= 4) return 'игры';
+                return 'игр';
+            };
+            const recordLabel = ru
+                ? `${entry.wins}–${entry.losses} (${entry.games} ${ruGamesWord(entry.games)})`
+                : `${entry.wins}-${entry.losses} (${entry.games} games)`;
+
+            btn.innerHTML = `
+                <span class="connection-rank">#${idx + 1}</span>
+                <span class="connection-name">${escapeHtml(displayOther)}</span>
+                <span class="connection-record">${escapeHtml(recordLabel)}</span>
+                <span class="connection-pct ${pctClass}">${entry.winPct.toFixed(1)}%</span>
+            `;
+
+            btn.addEventListener('click', () => {
+                const matchedGames = entry.gameIds.map(id => gamesById.get(id)).filter(Boolean);
+                const title = mode === 'teammate'
+                    ? (ru ? `${displaySelf} и ${displayOther} — в одной команде` : `${displaySelf} & ${displayOther} — Same Team`)
+                    : (ru ? `${displaySelf} против ${displayOther}` : `${displaySelf} vs ${displayOther} — Opposite Teams`);
+                showGameHistory(title, `${matchedGames.length} games`, matchedGames);
+            });
+            container.appendChild(btn);
+        });
+    };
+
+    renderList('player-best-teammates', bestTeammates, 'teammate');
+    renderList('player-biggest-rivals', biggestRivals, 'rival');
 }
 
 function updatePlayedCharactersPanel(statsArg, playerNameArg) {
@@ -535,7 +699,7 @@ function createCharacterToken(char, playerName, lang) {
             const titleText = lang === 'ru'
                 ? `${playerName.replace(/_/g, ' ')} — ${char.displayName}`
                 : `${playerName.replace(/_/g, ' ')} as ${char.displayName}`;
-            showGameHistory(titleText, tr(char.team, lang), games);
+            showGameHistory(titleText, tr(char.team, lang), games, char.team.toLowerCase());
         });
     }
 
@@ -713,7 +877,7 @@ function updatePlayerRolesTable(stats, playerName) {
             const targetRole = characterRoleKey(role);
             const games = currentAnalytics.games.filter(g =>
                 (g.players || []).some(p => p.name === playerName && playerHasRole(p, targetRole)));
-            showGameHistory(`${playerName.replace(/_/g, ' ')} as ${role.replace(/_/g, ' ')}`, roleType, games);
+            showGameHistory(`${playerName.replace(/_/g, ' ')} as ${role.replace(/_/g, ' ')}`, roleType, games, roleType.toLowerCase());
         });
         tbody.appendChild(row);
     }
@@ -777,15 +941,19 @@ function sortGenericTable(table, sortKey, ascending) {
 // GAME HISTORY & GAME DETAIL MODALS
 // ==========================================
 
-function showGameHistory(title, badge, games) {
+function showGameHistory(title, badge, games, badgeClass = '') {
     const modal = document.getElementById('script-detail-modal');
     if (!modal) return;
 
     document.getElementById('script-detail-name').textContent = title;
-    document.getElementById('script-detail-category').textContent = badge;
+    const badgeEl = document.getElementById('script-detail-category');
+    badgeEl.textContent = badge;
+    badgeEl.className = `role-type-badge${badgeClass ? ` ${badgeClass}` : ''}`;
 
     const gamesBody = document.getElementById('script-detail-games-body');
     gamesBody.innerHTML = '';
+
+    const dateLocale = getLanguage() === 'ru' ? 'ru-RU' : undefined;
 
     if (games.length === 0) {
         const row = document.createElement('tr');
@@ -802,7 +970,7 @@ function showGameHistory(title, badge, games) {
             }
             row.innerHTML = `
                 <td>#${g.game_id}</td>
-                <td>${g.date ? new Date(g.date).toLocaleDateString() : '-'}</td>
+                <td>${g.date ? new Date(g.date).toLocaleDateString(dateLocale) : '-'}</td>
                 <td class="${g.winning_team === 'Good' ? 'good-text' : 'evil-text'}">${escapeHtml(g.winning_team)}</td>
                 <td>${escapeHtml((g.story_teller || '-').replace(/_/g, ' ').replace(/\+/g, ', '))}</td>
                 <td>${escapeHtml(modTags.length > 0 ? modTags.join(', ') : '-')}</td>
@@ -820,9 +988,10 @@ function showGameDetail(game) {
     const modal = document.getElementById('game-detail-modal');
     if (!modal || !game) return;
 
+    const dateLocale = getLanguage() === 'ru' ? 'ru-RU' : undefined;
     document.getElementById('game-detail-title').textContent = `Game #${game.game_id}`;
     document.getElementById('game-detail-script').textContent = game.game_mode || 'Unknown';
-    document.getElementById('game-detail-date').textContent = game.date ? new Date(game.date).toLocaleDateString() : '-';
+    document.getElementById('game-detail-date').textContent = game.date ? new Date(game.date).toLocaleDateString(dateLocale) : '-';
 
     const stEl = document.getElementById('game-detail-st');
     const stVal = game.story_teller || '';

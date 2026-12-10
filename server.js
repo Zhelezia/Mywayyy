@@ -11,6 +11,7 @@ const HOST = '0.0.0.0';
 
 const staticOptions = {
   setHeaders(res, filePath) {
+    res.setHeader('Cache-Control', 'no-cache');
     if (filePath.endsWith('.mjs')) {
       res.setHeader('Content-Type', 'text/javascript; charset=utf-8');
     }

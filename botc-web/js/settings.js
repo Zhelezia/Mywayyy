@@ -1,6 +1,6 @@
 /**
- * Settings toggle — colorblind mode
- * Injects a gear button into the page and persists preference in localStorage.
+ * Settings toggle — colorblind mode (more settings can be added here later)
+ * Injects a gear button into the page and persists preferences in localStorage.
  */
 (function() {
     // Inject HTML
@@ -43,22 +43,22 @@
         if (window.Chart) {
             Chart.helpers.each(Chart.instances, (chart) => {
                 chart.data.datasets.forEach(ds => {
-                    // Rating line: blue (#60a5fa) in normal → white in colorblind (since Good becomes blue)
-                    if ((ds.botcOriginalLabel || ds.label) === 'Rating') {
+                    const origLabel = ds.botcOriginalLabel || ds.label;
+                    // Rating / Avg Elo line: blue (#60a5fa) in normal → white in colorblind (since Good becomes blue)
+                    if (origLabel === 'Rating' || origLabel === 'Avg Elo') {
                         ds.borderColor = enabled ? '#ffffff' : '#60a5fa';
                         ds.backgroundColor = enabled ? 'rgba(255,255,255,0.1)' : 'rgba(96,165,250,0.1)';
                     }
-                    // Good Win % line
-                    if ((ds.botcOriginalLabel || ds.label) === 'Good Win %') {
+                    // Good Win % / Good Elo line
+                    if (origLabel === 'Good Win %' || origLabel === 'Good Elo') {
                         ds.borderColor = enabled ? '#60a5fa' : '#4ade80';
                     }
-                    // Evil Win % line
-                    if ((ds.botcOriginalLabel || ds.label) === 'Evil Win %') {
+                    // Evil Win % / Evil Elo line
+                    if (origLabel === 'Evil Win %' || origLabel === 'Evil Elo') {
                         ds.borderColor = enabled ? '#f97316' : '#f87171';
                     }
                     // Overall Win % line: keep purple in both modes (already #a78bfa)
-                    // but ensure it's not blue
-                    if (ds.label === 'Overall Win %') {
+                    if (origLabel === 'Overall Win %') {
                         ds.borderColor = '#a78bfa';
                     }
                 });
@@ -71,7 +71,7 @@
     const saved = localStorage.getItem('botc-colorblind') === 'true';
     applyColorblind(saved);
 
-    // Toggle
+    // Toggle handler
     checkbox.addEventListener('change', () => {
         applyColorblind(checkbox.checked);
     });
