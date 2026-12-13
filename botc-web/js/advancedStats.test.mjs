@@ -107,6 +107,44 @@ test('computePlayerConnections identifies best teammates and biggest rivals', ()
     assert.deepEqual(conn.biggestRivals[0].gameIds, [3, 4, 5]);
 });
 
+test('computePlayerConnections weights sample size via Wilson score so 45/50 beats 4/4', () => {
+    const games = [];
+    let id = 1;
+    // SmallSample: 4/4 wins together (100%), SmallRival: 0/4 against (100% rival winrate)
+    for (let i = 0; i < 4; i++) {
+        games.push(mkGame(id++, 'Good', [
+            { name: 'Hero', role: 'Chef', team: 'Good' },
+            { name: 'SmallSample', role: 'Empath', team: 'Good' },
+            { name: 'DummyEvil', role: 'Imp', team: 'Evil' },
+        ]));
+        games.push(mkGame(id++, 'Evil', [
+            { name: 'Hero', role: 'Chef', team: 'Good' },
+            { name: 'SmallRival', role: 'Imp', team: 'Evil' },
+        ]));
+    }
+    // ProvenPartner: 45/50 wins together (90%), ProvenRival: 5/50 against (90% rival winrate)
+    for (let i = 0; i < 50; i++) {
+        games.push(mkGame(id++, i < 45 ? 'Good' : 'Evil', [
+            { name: 'Hero', role: 'Chef', team: 'Good' },
+            { name: 'ProvenPartner', role: 'Empath', team: 'Good' },
+            { name: 'OtherEvil', role: 'Imp', team: 'Evil' },
+        ]));
+        games.push(mkGame(id++, i < 45 ? 'Evil' : 'Good', [
+            { name: 'Hero', role: 'Chef', team: 'Good' },
+            { name: 'ProvenRival', role: 'Imp', team: 'Evil' },
+        ]));
+    }
+
+    const conn = computePlayerConnections(games, 'Hero', { minGames: 3, limit: 3 });
+    assert.equal(conn.bestTeammates[0].name, 'ProvenPartner');
+    assert.equal(conn.bestTeammates[1].name, 'SmallSample');
+    assert.ok(conn.bestTeammates[0].score > conn.bestTeammates[1].score);
+
+    assert.equal(conn.biggestRivals[0].name, 'ProvenRival');
+    assert.equal(conn.biggestRivals[1].name, 'SmallRival');
+    assert.ok(conn.biggestRivals[0].score > conn.biggestRivals[1].score);
+});
+
 test('computeGameOdds and computeBiggestUpsets identify underdog victories', () => {
     const games = [
         mkGame(1, 'Good', [
@@ -172,6 +210,68 @@ test('computeRoleMatchups calculates Demon vs Good counters and Evil duos', () =
     assert.equal(duos[0].roleB, 'Poisoner');
     assert.equal(duos[0].evilWins, 1);
     assert.equal(duos[0].primarySide, 'Evil');
+});
+
+test('computeRoleMatchups adjusts for script baseline win rate and weights sample size', () => {
+    const games = [];
+    let id = 1;
+
+    // Script A (Good-biased: 80% Good overall across 20 games)
+    // Imp vs Monk appears in 10 of them and wins 8/10 (80%) -> 0% lift over Script A baseline!
+    for (let i = 0; i < 10; i++) {
+        games.push(mkGame(id++, i < 8 ? 'Good' : 'Evil', [
+            { name: 'A', role: 'Monk', team: 'Good' },
+            { name: 'B', role: 'Imp', team: 'Evil' },
+        ], { script: 'Good Biased Script' }));
+    }
+    // 10 more Script A games with Chef (also 8/10 Good -> keeps Script A at 80% Good)
+    for (let i = 0; i < 10; i++) {
+        games.push(mkGame(id++, i < 8 ? 'Good' : 'Evil', [
+            { name: 'A', role: 'Chef', team: 'Good' },
+            { name: 'B', role: 'Imp', team: 'Evil' },
+        ], { script: 'Good Biased Script' }));
+    }
+
+    // Script B (Balanced: 50% Good overall across 40 games)
+    // Vortox vs ProvenCounter: 18/20 Good (90% vs 50% baseline -> +40% raw lift, weighted +30.8%)
+    for (let i = 0; i < 20; i++) {
+        games.push(mkGame(id++, i < 18 ? 'Good' : 'Evil', [
+            { name: 'A', role: 'Empath', team: 'Good' },
+            { name: 'B', role: 'Vortox', team: 'Evil' },
+        ], { script: 'Balanced Script' }));
+    }
+    // Vortox vs SmallSample: 4/4 Good (100% vs 50% baseline -> +50% raw lift, weighted +20.0%)
+    for (let i = 0; i < 4; i++) {
+        games.push(mkGame(id++, 'Good', [
+            { name: 'A', role: 'Artist', team: 'Good' },
+            { name: 'B', role: 'Vortox', team: 'Evil' },
+        ], { script: 'Balanced Script' }));
+    }
+    // Balance Script B back to 50% Good (22 Good so far out of 24 -> add 16 Evil wins with Butler)
+    for (let i = 0; i < 16; i++) {
+        games.push(mkGame(id++, 'Evil', [
+            { name: 'A', role: 'Butler', team: 'Good' },
+            { name: 'B', role: 'Vortox', team: 'Evil' },
+        ], { script: 'Balanced Script' }));
+    }
+    // Note: Script B has 22 Good / 40 games = 55.0% baseline
+
+    const counters = computeRoleMatchups(games, { type: 'demon-vs-good', minGames: 3 });
+    const empath = counters.find(c => c.roleB === 'Empath');
+    const artist = counters.find(c => c.roleB === 'Artist');
+    const monk = counters.find(c => c.roleB === 'Monk');
+
+    // Script-biased Monk (80% Good on an 80% Good script) has 0 lift
+    assert.ok(Math.abs(monk.expectedGoodPct - 80) < 1e-9);
+    assert.ok(Math.abs(monk.rawLift) < 1e-9);
+    assert.ok(Math.abs(monk.weightedLift) < 1e-9);
+
+    // Proven counter (18/20 = 90% vs 55% baseline) outranks small-sample 4/4 (100% vs 55% baseline)
+    // AND both outrank script-biased Monk (80% on 80% script)
+    assert.equal(counters[0].roleB, 'Empath');
+    assert.equal(counters[1].roleB, 'Artist');
+    assert.ok(empath.weightedLift > artist.weightedLift);
+    assert.ok(artist.weightedLift > monk.weightedLift);
 });
 
 test('computeStorytellerBreakdowns computes avg players (excluding Travellers), top script, and size buckets', () => {

@@ -11,24 +11,24 @@ const game = (game_id, good, evil) => ({
 });
 const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-9, `${actual} != ${expected}`);
 
-test('base winrate for Good is 53% at equal ratings with K_good=16 and K_evil=48', () => {
+test('base winrate for Good is 53% at equal ratings with K_good=16 and K_evil=36', () => {
     close(BASE_GOOD_WIN_RATE, 0.53);
     assert.equal(ELO_K_FACTOR_GOOD, 16);
-    assert.equal(ELO_K_FACTOR_EVIL, 48);
+    assert.equal(ELO_K_FACTOR_EVIL, 36);
     close(expectedGoodScore(1500, 1500), 0.53);
 
     const goodWin = recalcAll([game(1, 'Максим', 'Лиза')]);
     close(goodWin['Максим'].currentRating, 1500 + 16 * 0.47);
     close(goodWin['Лиза'].currentRating, 1500 - 16 * 0.47);
     close(goodWin['Максим'].goodRating, 1500 + 16 * 0.47);
-    close(goodWin['Лиза'].evilRating, 1500 - 48 * 0.47);
+    close(goodWin['Лиза'].evilRating, 1500 - 36 * 0.47);
 
     const evilWinGames = [{ ...game(1, 'Максим', 'Лиза'), winning_team: 'Evil' }];
     const evilWin = recalcAll(evilWinGames);
     close(evilWin['Максим'].currentRating, 1500 - 16 * 0.53);
     close(evilWin['Лиза'].currentRating, 1500 + 16 * 0.53);
     close(evilWin['Максим'].goodRating, 1500 - 16 * 0.53);
-    close(evilWin['Лиза'].evilRating, 1500 + 48 * 0.53);
+    close(evilWin['Лиза'].evilRating, 1500 + 36 * 0.53);
 
     const odds = computeGameOdds(evilWinGames).get(1);
     close(odds.goodExpectedPct, 53);
@@ -123,5 +123,33 @@ test('every chair seat contributes the baseline while its displayed Elo follows 
     const mixed = recalcAll([prior, { ...next, players: [next.players[0], next.players[1], split] }]);
     close(mixed['Стул'].currentRating, 1500 + equalGoodGain);
 });
+
+test('Travellers are excluded from Elo team averages while still updating their own rating', () => {
+    const g = {
+        game_id: 1,
+        winning_team: 'Good',
+        players: [
+            { name: 'Максим', role: 'Artist', team: 'Good' },
+            { name: 'Лиза', role: 'Imp', team: 'Evil' },
+            // Newcomer Travellers on both teams (would have -200 newcomer discount if counted in team averages)
+            { name: 'NewGoodTrav', role: 'Beggar', team: 'Good' },
+            { name: 'NewEvilTrav', role: 'Apprentice', team: 'Evil' },
+        ],
+    };
+    const players = recalcAll([g]);
+    const odds = computeGameOdds([g]).get(1);
+
+    // Team averages must be 1500 vs 1500 (Максим vs Лиза only), unaffected by newcomer Travellers
+    close(odds.avgGoodElo, 1500);
+    close(odds.avgEvilElo, 1500);
+    close(odds.goodExpectedPct, 53);
+
+    // Both regular players and Travellers still receive their own Elo updates
+    close(players['Максим'].goodRating, 1500 + 16 * 0.47);
+    close(players['Лиза'].evilRating, 1500 - 36 * 0.47);
+    close(players['NewGoodTrav'].goodRating, 1500 + 16 * 0.47);
+    close(players['NewEvilTrav'].evilRating, 1500 - 36 * 0.47);
+});
+
 
 

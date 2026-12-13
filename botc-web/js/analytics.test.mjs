@@ -129,3 +129,35 @@ test('good Minions in Hope games retain their type and win with their actual tea
     assert.equal(row.role_type,'Minions');
     assert.equal(row.wins,1);
 });
+
+test('Travellers are excluded from character Elo team averages while still updating their own Elo', () => {
+    // Give Beggar a high rating first via prior games
+    const prior = [1, 2, 3].map(id => ({
+        game_id: id,
+        game_mode: 'Trouble Brewing',
+        winning_team: 'Good',
+        players: [
+            { name: 'A', role: 'Chef', team: 'Good' },
+            { name: 'B', role: 'Beggar', team: 'Good' },
+            { name: 'C', role: 'Po', team: 'Evil' },
+        ],
+    }));
+    // In game 4, fresh Artist (1500) vs fresh Imp (1500) plus high-rated Beggar Traveller on Good
+    const game4 = {
+        game_id: 4,
+        game_mode: 'Trouble Brewing',
+        winning_team: 'Good',
+        players: [
+            { name: 'A', role: 'Artist', team: 'Good' },
+            { name: 'B', role: 'Beggar', team: 'Good' },
+            { name: 'C', role: 'Imp', team: 'Evil' },
+        ],
+    };
+    const ratings = calculateCharacterElo([...prior, game4]);
+    // Because Beggar is excluded from team averages, Artist vs Imp is 1500 vs 1500 (53% Good baseline)
+    assert.ok(Math.abs(ratings.Artist.rating - (1500 + 32 * 0.47)) < 1e-9);
+    assert.ok(Math.abs(ratings.Imp.rating - (1500 - 32 * 0.47)) < 1e-9);
+    // Beggar itself still received its game 4 update
+    assert.equal(ratings.Beggar.games, 4);
+});
+

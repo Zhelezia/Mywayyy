@@ -3,14 +3,15 @@
  * Ported from botc_elo.py
  */
 
-import SITE_CONFIG from './site-config.js?v=2026-12-08';
+import SITE_CONFIG from './site-config.js?v=2026-12-13';
+import { getCharacterRoleType } from './config.js?v=monsta-2026-11-16';
 import { experiencedPlayers } from './playerStatus.mjs';
 
 // Constants (from site-config.js)
 export const DEFAULT_RATING = SITE_CONFIG.defaultRating || 1500;
 export const ELO_K_FACTOR = SITE_CONFIG.kFactor || 16;
 export const ELO_K_FACTOR_GOOD = SITE_CONFIG.kFactorGood || ELO_K_FACTOR;
-export const ELO_K_FACTOR_EVIL = SITE_CONFIG.kFactorEvil || 48;
+export const ELO_K_FACTOR_EVIL = SITE_CONFIG.kFactorEvil || 36;
 export const MIN_GAMES_FOR_LEADERBOARD = SITE_CONFIG.minGamesForLeaderboard || 5;
 export const BASE_GOOD_WIN_RATE = typeof SITE_CONFIG.baseGoodWinRate === 'number'
     && SITE_CONFIG.baseGoodWinRate > 0
@@ -193,13 +194,28 @@ function teamAverage(teamList, players, trackedGamesBeforeThisGame, mode = 'sing
     return sum / teamList.length;
 }
 
+function isTravellerSeat(seat, player) {
+    const candidates = [
+        seat?.role,
+        ...(Array.isArray(seat?.roles) ? seat.roles : []),
+        ...(seat === player && Array.isArray(player?.roles) ? player.roles : []),
+    ].filter(role => typeof role === 'string' && role.trim());
+    return candidates.some(role => getCharacterRoleType(role) === 'Travellers');
+}
+
 function ratingSeatsForPlayer(player) {
     const hasTeam = seat => seat?.team === "Good" || seat?.team === "Evil";
     const assignments = Array.isArray(player.role_assignments) ? player.role_assignments.filter(hasTeam) : [];
     const seats = assignments.length ? assignments : [player].filter(hasTeam);
     return seats.map(seat => {
         const role = seat.role || (Array.isArray(seat.roles) ? seat.roles.at(-1) : '') || '';
-        return { name: player.name, role, team: seat.team, expectedTeam: seat.team };
+        return {
+            name: player.name,
+            role,
+            team: seat.team,
+            expectedTeam: seat.team,
+            isTraveller: isTravellerSeat(seat, player),
+        };
     });
 }
 
@@ -241,8 +257,12 @@ function replayGames(gameLog, trackingHistory = gameLog) {
 
         const seatsByPlayer = new Map((game.players || []).map(p => [p, ratingSeatsForPlayer(p)]));
         const ratingSeats = [...seatsByPlayer.values()].flat();
-        const teamGood = ratingSeats.filter(seat => seat.expectedTeam === "Good");
-        const teamEvil = ratingSeats.filter(seat => seat.expectedTeam === "Evil");
+        const allGood = ratingSeats.filter(seat => seat.expectedTeam === "Good");
+        const allEvil = ratingSeats.filter(seat => seat.expectedTeam === "Evil");
+        const nonTravellerGood = allGood.filter(seat => !seat.isTraveller);
+        const nonTravellerEvil = allEvil.filter(seat => !seat.isTraveller);
+        const teamGood = nonTravellerGood.length ? nonTravellerGood : allGood;
+        const teamEvil = nonTravellerEvil.length ? nonTravellerEvil : allEvil;
 
         // Calculate team averages (single-pool for backward compatibility + split Good/Evil Elo)
         const trackedGamesBeforeThisGame = trackedGamesBeforeEachGame.get(game.game_id);

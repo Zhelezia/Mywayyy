@@ -225,7 +225,7 @@
 
             <!-- Role Matchups Tab -->
             <div id="role-matchups-tab" class="tab-content">
-                <p id="role-matchups-note" class="analytics-sub-note" data-i18n-skip>Starting-role matchup win rates for Demon vs. Good counters and Demon + Minion duos. Click any row to inspect those games.</p>
+                <p id="role-matchups-note" class="analytics-sub-note" data-i18n-skip>Starting-role matchups ranked by lift over each script’s baseline Good/Evil win rate, weighted by games played. Click any row to inspect those games.</p>
                 <div class="character-filters">
                     <div class="filter-group">
                         <label for="matchup-type-filter">Matchup Type:</label>
@@ -251,6 +251,7 @@
                                 <th data-sort="type">Matchup</th>
                                 <th data-sort="good_pct">Good Win %</th>
                                 <th data-sort="evil_pct">Evil Win %</th>
+                                <th data-sort="score">vs Script</th>
                                 <th data-sort="games">Games</th>
                             </tr>
                         </thead>
@@ -765,8 +766,8 @@
     </div>
 
     <!-- Main Application Script -->
-    <script type="module" src="js/analyticsApp.js?v=2026-12-08"></script>
-    <script type="module" src="js/i18n.mjs?v=2026-12-08"></script>
+    <script type="module" src="js/analyticsApp.js?v=2026-12-13b"></script>
+    <script type="module" src="js/i18n.mjs?v=2026-12-13b"></script>
     <script src="js/settings.js?v=2026-12-08"></script>
 </body>
 </html>

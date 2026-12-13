@@ -149,7 +149,7 @@ const dictionary = {
     'Matchup Type:':'Тип пары:', 'All Matchups':'Все пары',
     'Demon vs Good':'Демон против добра', 'Evil Duos (Demon + Minion)':'Дуэты зла (Демон + Приспешник)',
     'Evil Duo':'Дуэт зла', 'Hide matchups with fewer than 3 games':'Скрыть пары (< 3 игр)',
-    'Demon':'Демон', 'Paired Role':'Парная роль', 'Matchup':'Тип пары',
+    'Demon':'Демон', 'Paired Role':'Парная роль', 'Matchup':'Тип пары', 'vs Script':'К сценарию',
     'No role matchups meet this filter.':'Нет пар ролей по выбранному фильтру.',
     'Winner Odds':'Шансы победителя', 'Elo Deficit':'Отставание по Эло',
     'No upset games in this selection.':'В выбранных играх нет апсетов.',

@@ -11,7 +11,8 @@ import {
     startingRoleSeats,
     unassignedRoles,
     getCharacterRoleType,
-} from './analytics.js?v=2026-12-08';
+    normalizeScriptName,
+} from './analytics.js?v=2026-12-13b';
 import { canonicalCharacterName, characterRoleKey } from './roleNames.mjs?v=monsta-2026-11-16';
 import { gameSeatCount } from './gameSize.mjs?v=travellers-2026-11-16';
 
@@ -134,8 +135,26 @@ export function computePlayerFormAndElo(playerRecord) {
 }
 
 /**
+ * Lower bound of the Wilson score confidence interval for a binomial proportion.
+ * Weights win rate by sample size so e.g. 45/50 (90%) ranks well above 4/4 (100%).
+ * @param {number} successes - Number of wins (or rival wins)
+ * @param {number} total - Total games played
+ * @param {number} z - Z-score (1.96 = 95% confidence)
+ * @returns {number} Confidence lower bound in [0, 1]
+ */
+export function wilsonLowerBound(successes, total, z = 1.96) {
+    if (!total || total <= 0) return 0;
+    const p = successes / total;
+    const z2 = z * z;
+    const denom = 1 + z2 / total;
+    const center = p + z2 / (2 * total);
+    const margin = z * Math.sqrt((p * (1 - p) + z2 / (4 * total)) / total);
+    return Math.max(0, (center - margin) / denom);
+}
+
+/**
  * Auto-compute top synergy partners (Best Teammates) and biggest nemeses (Biggest Rivals)
- * for a given player across a set of games.
+ * for a given player across a set of games, ranked by Wilson score lower bound.
  */
 export function computePlayerConnections(games, playerName, { minGames = 3, limit = 3 } = {}) {
     const sameMap = new Map();
@@ -177,23 +196,28 @@ export function computePlayerConnections(games, playerName, { minGames = 3, limi
         ...e,
         losses: e.games - e.wins,
         winPct: e.games > 0 ? (e.wins / e.games) * 100 : 0,
+        score: wilsonLowerBound(e.wins, e.games),
     }));
     const teammateMinGames = pickThreshold(sameAll, minGames);
     const bestTeammates = sameAll
         .filter(e => e.games >= teammateMinGames)
-        .sort((a, b) => (b.winPct - a.winPct) || (b.games - a.games) || a.name.localeCompare(b.name))
+        .sort((a, b) => (b.score - a.score) || (b.winPct - a.winPct) || (b.games - a.games) || a.name.localeCompare(b.name))
         .slice(0, limit);
 
-    const oppAll = [...oppMap.values()].map(e => ({
-        ...e,
-        losses: e.games - e.wins,
-        winPct: e.games > 0 ? (e.wins / e.games) * 100 : 0,
-        rivalWinPct: e.games > 0 ? ((e.games - e.wins) / e.games) * 100 : 0,
-    }));
+    const oppAll = [...oppMap.values()].map(e => {
+        const losses = e.games - e.wins;
+        return {
+            ...e,
+            losses,
+            winPct: e.games > 0 ? (e.wins / e.games) * 100 : 0,
+            rivalWinPct: e.games > 0 ? (losses / e.games) * 100 : 0,
+            score: wilsonLowerBound(losses, e.games),
+        };
+    });
     const rivalMinGames = pickThreshold(oppAll, minGames);
     const biggestRivals = oppAll
         .filter(e => e.games >= rivalMinGames)
-        .sort((a, b) => (a.winPct - b.winPct) || (b.games - a.games) || a.name.localeCompare(b.name))
+        .sort((a, b) => (b.score - a.score) || (a.winPct - b.winPct) || (b.games - a.games) || a.name.localeCompare(b.name))
         .slice(0, limit);
 
     return {
@@ -235,18 +259,40 @@ export function computeBiggestUpsets(games, oddsMap, { limit = 30 } = {}) {
     return upsets.slice(0, limit);
 }
 
+export const MATCHUP_PRIOR_GAMES = 6;
+
 /**
- * Compute starting-role matchup & synergy win rates:
+ * Compute starting-role matchup & synergy win rates adjusted for each script's
+ * overall Good/Evil win rate and weighted by sample size (Empirical-Bayes shrinkage):
  * - 'demon-vs-good': Demon (Evil) vs Townsfolk/Outsider (Good) in the same game
  * - 'evil-duo': Demon (Evil) + Minion (Evil) starting on Evil together
  */
-export function computeRoleMatchups(games, { type = 'all', minGames = 3 } = {}) {
+export function computeRoleMatchups(games, { type = 'all', minGames = 3, priorGames = MATCHUP_PRIOR_GAMES } = {}) {
+    const scriptStats = new Map();
+    for (const game of games || []) {
+        const goodWon = game.winning_team === 'Good';
+        const evilWon = game.winning_team === 'Evil';
+        if (!goodWon && !evilWon) continue;
+        const scriptKey = normalizeScriptName(game.game_mode || 'Unknown');
+        if (!scriptStats.has(scriptKey)) {
+            scriptStats.set(scriptKey, { games: 0, goodWins: 0, evilWins: 0 });
+        }
+        const rec = scriptStats.get(scriptKey);
+        rec.games += 1;
+        if (goodWon) rec.goodWins += 1;
+        else rec.evilWins += 1;
+    }
+
     const pairs = new Map();
 
     for (const game of games || []) {
         const goodWon = game.winning_team === 'Good';
         const evilWon = game.winning_team === 'Evil';
         if (!goodWon && !evilWon) continue;
+
+        const scriptKey = normalizeScriptName(game.game_mode || 'Unknown');
+        const scriptRec = scriptStats.get(scriptKey);
+        const scriptGoodRate = scriptRec && scriptRec.games > 0 ? scriptRec.goodWins / scriptRec.games : 0.5;
 
         const seats = [
             ...(game.players || []).flatMap(startingRoleSeats),
@@ -285,6 +331,7 @@ export function computeRoleMatchups(games, { type = 'all', minGames = 3 } = {}) 
                     games: 0,
                     goodWins: 0,
                     evilWins: 0,
+                    expectedGoodWins: 0,
                     gameIds: [],
                 });
             }
@@ -292,6 +339,7 @@ export function computeRoleMatchups(games, { type = 'all', minGames = 3 } = {}) 
             entry.games += 1;
             if (goodWon) entry.goodWins += 1;
             if (evilWon) entry.evilWins += 1;
+            entry.expectedGoodWins += scriptGoodRate;
             entry.gameIds.push(game.game_id);
         };
 
@@ -309,24 +357,42 @@ export function computeRoleMatchups(games, { type = 'all', minGames = 3 } = {}) 
         }
     }
 
+    const safePrior = Math.max(0, Number.isFinite(priorGames) ? priorGames : MATCHUP_PRIOR_GAMES);
+
     return [...pairs.values()]
         .filter(item => item.games >= minGames)
         .map(item => {
             const goodWinPct = item.games > 0 ? (item.goodWins / item.games) * 100 : 0;
             const evilWinPct = item.games > 0 ? (item.evilWins / item.games) * 100 : 0;
+            const expectedGoodPct = item.games > 0 ? (item.expectedGoodWins / item.games) * 100 : 50;
+            const expectedEvilPct = 100 - expectedGoodPct;
             const isEvilDuo = item.type === 'evil-duo';
+            const primaryWins = isEvilDuo ? item.evilWins : item.goodWins;
+            const primaryWinPct = isEvilDuo ? evilWinPct : goodWinPct;
+            const expectedPrimaryPct = isEvilDuo ? expectedEvilPct : expectedGoodPct;
+            const rawLift = primaryWinPct - expectedPrimaryPct;
+            const weightedLift = item.games > 0
+                ? (item.games / (item.games + safePrior)) * rawLift
+                : 0;
             return {
                 ...item,
                 goodWinPct,
                 evilWinPct,
+                expectedGoodPct,
+                expectedEvilPct,
                 primarySide: isEvilDuo ? 'Evil' : 'Good',
-                primaryWins: isEvilDuo ? item.evilWins : item.goodWins,
-                primaryWinPct: isEvilDuo ? evilWinPct : goodWinPct,
+                primaryWins,
+                primaryWinPct,
+                expectedPrimaryPct,
+                rawLift,
+                weightedLift,
+                score: weightedLift,
             };
         })
         .sort((a, b) =>
-            (b.games - a.games)
-            || (Math.abs(b.primaryWinPct - 50) - Math.abs(a.primaryWinPct - 50))
+            (b.weightedLift - a.weightedLift)
+            || (b.games - a.games)
+            || (b.rawLift - a.rawLift)
             || a.roleA.localeCompare(b.roleA)
             || a.roleB.localeCompare(b.roleB)
         );

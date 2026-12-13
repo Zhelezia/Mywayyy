@@ -2,19 +2,19 @@
  * Analytics Application - Main entry point for the analytics dashboard.
  */
 
-import { fetchGames, fetchScripts, isDemoMode } from './supabase.js?v=2026-12-08';
+import { fetchGames, fetchScripts, isDemoMode } from './supabase.js?v=2026-12-13';
 import { setScriptCategories } from './config.js?v=monsta-2026-11-16';
-import SITE_CONFIG from './site-config.js?v=2026-12-08';
-import { localizeChart, tr, getLanguage } from './i18n.mjs?v=2026-12-08';
+import SITE_CONFIG from './site-config.js?v=2026-12-13';
+import { localizeChart, tr, getLanguage } from './i18n.mjs?v=2026-12-13b';
 import { isChaoticScript, getChaoticScriptNames } from './scriptTraits.mjs?v=chaotic-names-2026-12-03';
 import { characterRoleKey } from './roleNames.mjs?v=monsta-2026-11-16';
 import { gameSeatCount, expectedGoodWinPct, evilTeamLabel } from './gameSize.mjs?v=travellers-2026-11-16';
-import { computeGameOdds } from './elo.js?v=2026-12-08';
+import { computeGameOdds } from './elo.js?v=2026-12-13b';
 import {
     computeBiggestUpsets,
     computeRoleMatchups,
     computeStorytellerBreakdowns,
-} from './advancedStats.mjs?v=2026-12-08';
+} from './advancedStats.mjs?v=2026-12-13b';
 import {
     StorytellerAnalytics,
     extractStorytellers,
@@ -23,7 +23,7 @@ import {
     analyzeHeadToHead,
     calculateCharacterElo,
     getCharacterScriptBreakdown, unassignedRoles, startingRoleSeats
-} from './analytics.js?v=2026-12-08';
+} from './analytics.js?v=2026-12-13b';
 
 function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -50,8 +50,8 @@ function updateStartingRoleLabels() {
     const matchupsNote = document.getElementById('role-matchups-note');
     if (matchupsNote) {
         matchupsNote.textContent = ru
-            ? 'Процент побед пар начальных ролей: Демон против добрых ролей и связки Демон + Приспешник. Нажмите на строку, чтобы открыть игры.'
-            : 'Starting-role matchup win rates for Demon vs. Good counters and Demon + Minion duos. Click any row to inspect those games.';
+            ? 'Пары начальных ролей отсортированы по разнице с базовым винрейтом добра/зла на тех же сценариях с учётом числа игр. Нажмите на строку, чтобы открыть игры.'
+            : 'Starting-role matchups ranked by lift over each script’s baseline Good/Evil win rate, weighted by games played. Click any row to inspect those games.';
     }
     const upsetsNote = document.getElementById('upsets-note');
     if (upsetsNote) {
@@ -62,6 +62,9 @@ function updateStartingRoleLabels() {
 }
 window.addEventListener('botc:languagechange', updateStartingRoleLabels);
 window.addEventListener('botc:languagechange', updateChaoticFilterExplanation);
+window.addEventListener('botc:languagechange', () => {
+    if (currentAnalytics) updateRoleMatchupsTab();
+});
 
 // ==========================================
 // STATE
@@ -609,6 +612,7 @@ function updateRoleMatchupsTab() {
                 case 'type': aVal = a.type; bVal = b.type; break;
                 case 'good_pct': aVal = a.goodWinPct; bVal = b.goodWinPct; break;
                 case 'evil_pct': aVal = a.evilWinPct; bVal = b.evilWinPct; break;
+                case 'score': aVal = a.weightedLift; bVal = b.weightedLift; break;
                 default: aVal = a.games; bVal = b.games;
             }
             if (asc) return aVal < bVal ? -1 : aVal > bVal ? 1 : 0;
@@ -618,12 +622,14 @@ function updateRoleMatchupsTab() {
 
     if (matchups.length === 0) {
         const row = document.createElement('tr');
-        row.innerHTML = '<td colspan="6" class="analytics-empty">No role matchups meet this filter.</td>';
+        row.innerHTML = '<td colspan="7" class="analytics-empty">No role matchups meet this filter.</td>';
         tbody.appendChild(row);
         return;
     }
 
     const gamesById = new Map(currentAnalytics.games.map(g => [g.game_id, g]));
+    const ru = getLanguage() === 'ru';
+    const fmtSigned = val => `${val >= 0 ? '+' : '−'}${Math.abs(val).toFixed(1)}%`;
 
     for (const m of matchups) {
         const row = document.createElement('tr');
@@ -631,12 +637,22 @@ function updateRoleMatchupsTab() {
         const isDuo = m.type === 'evil-duo';
         const badgeLabel = isDuo ? 'Evil Duo' : 'Demon vs Good';
         const badgeClass = isDuo ? 'evil-duo-badge' : 'counter-badge';
+        const liftClass = isDuo
+            ? (m.weightedLift > 0.05 ? 'evil-text' : m.weightedLift < -0.05 ? 'good-text' : '')
+            : (m.weightedLift > 0.05 ? 'good-text' : m.weightedLift < -0.05 ? 'evil-text' : '');
+        const sideLabel = isDuo ? (ru ? 'зло' : 'Evil') : (ru ? 'добро' : 'Good');
+        const baseLabel = ru ? 'база' : 'base';
+        const liftTooltip = ru
+            ? `Факт (${sideLabel}): ${m.primaryWinPct.toFixed(1)}% против ${m.expectedPrimaryPct.toFixed(1)}% по сценариям (разница ${fmtSigned(m.rawLift)}, с учётом ${m.games} игр: ${fmtSigned(m.weightedLift)})`
+            : `Actual (${sideLabel}): ${m.primaryWinPct.toFixed(1)}% vs ${m.expectedPrimaryPct.toFixed(1)}% script baseline (raw ${fmtSigned(m.rawLift)}, sample-weighted over ${m.games} games: ${fmtSigned(m.weightedLift)})`;
+
         row.innerHTML = `
             <td>${escapeHtml(m.roleA)}</td>
             <td>${escapeHtml(m.roleB)}</td>
             <td><span class="role-type-badge ${badgeClass}">${badgeLabel}</span></td>
             <td class="good-text">${m.goodWinPct.toFixed(1)}% <span class="matchup-count">(${m.goodWins})</span></td>
             <td class="evil-text">${m.evilWinPct.toFixed(1)}% <span class="matchup-count">(${m.evilWins})</span></td>
+            <td class="${liftClass}" title="${escapeHtml(liftTooltip)}" data-i18n-skip>${fmtSigned(m.weightedLift)} <span class="matchup-count">(${baseLabel} ${m.expectedPrimaryPct.toFixed(1)}%)</span></td>
             <td>${m.games}</td>
         `;
         row.addEventListener('click', () => {

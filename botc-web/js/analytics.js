@@ -12,7 +12,7 @@
 import { categorizeScript, normalizeScriptName } from './config.js?v=monsta-2026-11-16';
 import { canonicalCharacterName, characterRoleKey } from './roleNames.mjs?v=monsta-2026-11-16';
 import { homebrewRoleTypes } from './homebrewRoleTypes.mjs?v=monsta-2026-11-16';
-import { expectedGoodScore } from './elo.js?v=2026-12-08';
+import { expectedGoodScore } from './elo.js?v=2026-12-13b';
 export { categorizeScript, normalizeScriptName };
 
 // Character role type mapping
@@ -976,9 +976,11 @@ export function calculateCharacterElo(games) {
             }
         }
 
-        // Calculate team average ratings
-        const goodAvg = averageRating(goodChars, ratings);
-        const evilAvg = averageRating(evilChars, ratings);
+        // Calculate team average ratings (Travellers do not count toward team averages)
+        const nonTravellerGood = goodChars.filter(char => getCharacterRoleType(char) !== 'Travellers');
+        const nonTravellerEvil = evilChars.filter(char => getCharacterRoleType(char) !== 'Travellers');
+        const goodAvg = averageRating(nonTravellerGood.length ? nonTravellerGood : goodChars, ratings);
+        const evilAvg = averageRating(nonTravellerEvil.length ? nonTravellerEvil : evilChars, ratings);
 
         // Calculate expected scores using ELO formula (with Good's baseline win-rate prior)
         const expGood = expectedGoodScore(goodAvg, evilAvg);

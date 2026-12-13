@@ -2,14 +2,14 @@
  * Blood on the Clocktower Stats - Main Application
  */
 
-import { recalcAll, getLeaderboard, pctToStr, getRatingDelta } from './elo.js?v=2026-12-08';
-import { fetchGames, fetchScripts, isDemoMode } from './supabase.js?v=2026-12-08';
-import { initGameEntry, updatePlayerNames } from './gameEntry.js?v=2026-12-08';
+import { recalcAll, getLeaderboard, pctToStr, getRatingDelta } from './elo.js?v=2026-12-13b';
+import { fetchGames, fetchScripts, isDemoMode } from './supabase.js?v=2026-12-13';
+import { initGameEntry, updatePlayerNames } from './gameEntry.js?v=2026-12-13b';
 import { categorizeScript, setScriptCategories } from './config.js?v=monsta-2026-11-16';
 import { filterGames, getFilterOptions } from './leaderboardFilters.mjs?v=chaotic-2026-12-02';
 import { isChaoticScript, getChaoticScriptNames } from './scriptTraits.mjs?v=chaotic-names-2026-12-03';
-import SITE_CONFIG from './site-config.js?v=2026-12-08';
-import { localizeChart, getLanguage } from './i18n.mjs?v=2026-12-08';
+import SITE_CONFIG from './site-config.js?v=2026-12-13';
+import { localizeChart, getLanguage } from './i18n.mjs?v=2026-12-13b';
 
 function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);

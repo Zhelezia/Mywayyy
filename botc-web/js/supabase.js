@@ -5,7 +5,7 @@
  * Falls back to demo data when Supabase is not configured.
  */
 
-import SITE_CONFIG from './site-config.js?v=2026-12-08';
+import SITE_CONFIG from './site-config.js?v=2026-12-13';
 import { DEMO_GAMES } from './demo-data.js';
 
 // ==========================================

@@ -3,20 +3,20 @@
  * Clocktracker-style Played Official Characters panel.
  */
 
-import { fetchGames, fetchScripts, isDemoMode } from './supabase.js?v=2026-12-08';
+import { fetchGames, fetchScripts, isDemoMode } from './supabase.js?v=2026-12-13';
 import { setScriptCategories } from './config.js?v=monsta-2026-11-16';
-import SITE_CONFIG from './site-config.js?v=2026-12-08';
-import { tr, getLanguage } from './i18n.mjs?v=2026-12-08';
+import SITE_CONFIG from './site-config.js?v=2026-12-13';
+import { tr, getLanguage } from './i18n.mjs?v=2026-12-13b';
 import { isChaoticScript, getChaoticScriptNames } from './scriptTraits.mjs?v=chaotic-names-2026-12-03';
 import { characterRoleKey } from './roleNames.mjs?v=monsta-2026-11-16';
-import { recalcAll } from './elo.js?v=2026-12-08';
-import { computePlayerFormAndElo, computePlayerConnections } from './advancedStats.mjs?v=2026-12-08';
+import { recalcAll } from './elo.js?v=2026-12-13b';
+import { computePlayerFormAndElo, computePlayerConnections } from './advancedStats.mjs?v=2026-12-13b';
 import {
     StorytellerAnalytics,
     extractStorytellers,
     getCharacterRoleType,
     startingRoleSeats,
-} from './analytics.js?v=2026-12-08';
+} from './analytics.js?v=2026-12-13b';
 import {
     buildPlayedOfficialCharacters,
     compactCharacterKey,
@@ -461,13 +461,13 @@ function updatePlayerConnections(playerName) {
     const tmMeta = document.getElementById('player-teammates-meta');
     if (tmMeta) {
         tmMeta.textContent = bestTeammates.length
-            ? (ru ? `В одной команде · от ${teammateMinGames} игр` : `Same team · min ${teammateMinGames} games`)
+            ? (ru ? `В одной команде · с учётом числа игр (от ${teammateMinGames})` : `Same team · Wilson-weighted (min ${teammateMinGames})`)
             : '';
     }
     const rvMeta = document.getElementById('player-rivals-meta');
     if (rvMeta) {
         rvMeta.textContent = biggestRivals.length
-            ? (ru ? `В разных командах · от ${rivalMinGames} игр` : `Opposite teams · min ${rivalMinGames} games`)
+            ? (ru ? `В разных командах · с учётом числа игр (от ${rivalMinGames})` : `Opposite teams · Wilson-weighted (min ${rivalMinGames})`)
             : '';
     }
 
@@ -501,6 +501,10 @@ function updatePlayerConnections(playerName) {
             const recordLabel = ru
                 ? `${entry.wins}–${entry.losses} (${entry.games} ${ruGamesWord(entry.games)})`
                 : `${entry.wins}-${entry.losses} (${entry.games} games)`;
+            const wilsonPct = ((entry.score ?? 0) * 100).toFixed(1);
+            btn.title = mode === 'teammate'
+                ? (ru ? `Нижняя граница Уилсона (95%): ${wilsonPct}%` : `95% Wilson lower bound: ${wilsonPct}%`)
+                : (ru ? `Нижняя граница Уилсона для побед соперника (95%): ${wilsonPct}%` : `Rival win 95% Wilson lower bound: ${wilsonPct}%`);
 
             btn.innerHTML = `
                 <span class="connection-rank">#${idx + 1}</span>
