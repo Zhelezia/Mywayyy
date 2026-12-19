@@ -1,4 +1,4 @@
-import {canonicalCharacterName, characterRoleKey} from './roleNames.mjs?v=2026-12-18';
+import {canonicalCharacterName, characterRoleKey} from './roleNames.mjs?v=2026-12-19';
 
 function storytellerNames(value) {
     return String(value || '')

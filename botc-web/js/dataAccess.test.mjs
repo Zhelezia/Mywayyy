@@ -70,10 +70,9 @@ test('createRestClient builds PostgREST GET, Range, Prefer, RPC, and error respo
 
         assert.equal(res.error, null);
         assert.deepEqual(res.data, [{ game_id: 7 }]);
-        assert.equal(calls[0].url, 'https://example.supabase.co/rest/v1/games?select=game_id%2Cdate&order=game_id.asc');
+        assert.equal(calls[0].url, 'https://example.supabase.co/rest/v1/games?select=game_id%2Cdate&order=game_id.asc&offset=0&limit=500');
         assert.equal(calls[0].init.headers.apikey, 'anon-key-123');
-        assert.equal(calls[0].init.headers.Range, '0-499');
-        assert.equal(calls[0].init.headers['Range-Unit'], 'items');
+        assert.equal(calls[0].init.headers.Range, undefined);
 
         const rpcRes = await client.rpc('validate_code', { input_code: 'abc' });
         assert.equal(rpcRes.error, null);

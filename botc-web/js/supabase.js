@@ -126,7 +126,13 @@ function createPostgrestQuery(baseUrl, apiKey, table) {
         if (state.selectCols) params.set('select', state.selectCols);
         for (const [k, v] of state.filters) params.append(k, v);
         if (state.orders.length) params.set('order', state.orders.join(','));
-        if (state.limitVal !== null) params.set('limit', String(state.limitVal));
+        if (state.rangeVal) {
+            const [start, end] = state.rangeVal;
+            params.set('offset', String(start));
+            params.set('limit', String(Math.max(0, end - start + 1)));
+        } else if (state.limitVal !== null) {
+            params.set('limit', String(state.limitVal));
+        }
 
         const qs = params.toString();
         const url = `${baseUrl}/rest/v1/${encodeURIComponent(table)}${qs ? `?${qs}` : ''}`;
@@ -136,11 +142,6 @@ function createPostgrestQuery(baseUrl, apiKey, table) {
             Authorization: `Bearer ${apiKey}`,
             Accept: state.isSingle ? 'application/vnd.pgrst.object+json' : 'application/json',
         };
-
-        if (state.rangeVal) {
-            headers['Range-Unit'] = 'items';
-            headers.Range = `${state.rangeVal[0]}-${state.rangeVal[1]}`;
-        }
 
         const prefer = [];
         if (state.method === 'POST' || state.method === 'PATCH') {
@@ -375,6 +376,9 @@ export async function fetchGames() {
                     console.error('Error fetching games:', error);
                 }
                 throw error;
+            }
+            if (!Array.isArray(page)) {
+                throw new Error('Unexpected response format while loading games');
             }
             data.push(...page);
             if (page.length < pageSize) break;

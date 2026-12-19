@@ -3,31 +3,31 @@
  * Clocktracker-style Played Official Characters panel.
  */
 
-import { fetchGames, fetchScripts, isDemoMode, isNavigationAbort } from './supabase.js?v=2026-12-18';
-import { setScriptCategories } from './config.js?v=2026-12-18';
+import { fetchGames, fetchScripts, isDemoMode, isNavigationAbort } from './supabase.js?v=2026-12-19';
+import { setScriptCategories } from './config.js?v=2026-12-19';
 import SITE_CONFIG from './site-config.js?v=2026-12-13';
-import { tr, getLanguage, localizeChart } from './i18n.mjs?v=2026-12-18';
-import { translateRole } from './roleTranslations.mjs?v=2026-12-18';
+import { tr, getLanguage, localizeChart } from './i18n.mjs?v=2026-12-19';
+import { translateRole } from './roleTranslations.mjs?v=2026-12-19';
 import { isChaoticScript, getChaoticScriptNames } from './scriptTraits.mjs?v=chaotic-names-2026-12-03';
-import { characterRoleKey } from './roleNames.mjs?v=2026-12-18';
-import { replayGames } from './elo.js?v=2026-12-18';
-import { ensureChartJs } from './chartLoader.mjs?v=2026-12-18';
+import { characterRoleKey } from './roleNames.mjs?v=2026-12-19';
+import { replayGames } from './elo.js?v=2026-12-19';
+import { ensureChartJs } from './chartLoader.mjs?v=2026-12-19';
 import {
     computePlayerFormAndElo,
     computePlayerConnections,
     computePlayerRoleTypeStats,
     computePlayerPersonalInsights,
-} from './advancedStats.mjs?v=2026-12-18';
+} from './advancedStats.mjs?v=2026-12-19';
 import {
     StorytellerAnalytics,
     extractStorytellers,
     getCharacterRoleType,
     startingRoleSeats,
-} from './analytics.js?v=2026-12-18';
+} from './analytics.js?v=2026-12-19';
 import {
     buildPlayedOfficialCharacters,
     compactCharacterKey,
-} from './officialCharacters.mjs?v=2026-12-18';
+} from './officialCharacters.mjs?v=2026-12-19';
 
 const SELECTED_PLAYER_STORAGE_KEY = 'botc_selected_player';
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -86,7 +86,7 @@ async function initPlayersPage() {
     } catch (error) {
         if (isNavigationAbort(error)) return;
         console.error('Failed to initialize player stats:', error);
-        showError();
+        showError(error?.message);
     }
 }
 
@@ -172,9 +172,14 @@ function showContent() {
     document.getElementById('content').style.display = 'block';
 }
 
-function showError() {
+function showError(message) {
     document.getElementById('loading').style.display = 'none';
-    document.getElementById('error').style.display = 'block';
+    const errorEl = document.getElementById('error');
+    errorEl.style.display = 'block';
+    const textEl = errorEl.querySelector('.error-text');
+    if (textEl) {
+        textEl.textContent = message ? `Failed to load data: ${message}` : 'Failed to load data';
+    }
 }
 
 function getFilteredGames() {

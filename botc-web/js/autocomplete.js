@@ -5,9 +5,9 @@
  * in the team textareas and storyteller input.
  */
 
-import { CHARACTER_ROLE_TYPES } from './config.js?v=2026-12-18';
-import { translateRole } from './roleTranslations.mjs?v=2026-12-18';
-import { getLanguage } from './i18n.mjs?v=2026-12-18';
+import { CHARACTER_ROLE_TYPES } from './config.js?v=2026-12-19';
+import { translateRole } from './roleTranslations.mjs?v=2026-12-19';
+import { getLanguage } from './i18n.mjs?v=2026-12-19';
 
 // Shared player names list (updated when games are refreshed)
 let playerNames = [];

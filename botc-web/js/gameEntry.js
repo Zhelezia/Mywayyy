@@ -18,12 +18,12 @@ import {
     fetchScripts,
     addScript,
     deleteScript
-} from './supabase.js?v=2026-12-18';
+} from './supabase.js?v=2026-12-19';
 
-import { initAutocomplete } from './autocomplete.js?v=2026-12-18';
-import { FABLED, LORICS } from './config.js?v=2026-12-18';
-import { canonicalRoleInput } from './roleTranslations.mjs?v=2026-12-18';
-import { tr } from './i18n.mjs?v=2026-12-18';
+import { initAutocomplete } from './autocomplete.js?v=2026-12-19';
+import { FABLED, LORICS } from './config.js?v=2026-12-19';
+import { canonicalRoleInput } from './roleTranslations.mjs?v=2026-12-19';
+import { tr } from './i18n.mjs?v=2026-12-19';
 
 // Cache for scripts
 let scriptsCache = null;
@@ -123,7 +123,7 @@ export function initGameEntry(onGameAdded, playerNames) {
 }
 
 // Re-export for app.js to call on refresh
-export { updatePlayerNames } from './autocomplete.js?v=2026-12-18';
+export { updatePlayerNames } from './autocomplete.js?v=2026-12-19';
 
 /**
  * Load scripts from the database and populate the dropdown

@@ -2,14 +2,14 @@
  * Hall of Fame page controller — group records & player superlatives.
  */
 
-import { fetchGames, fetchScripts, isDemoMode, isNavigationAbort } from './supabase.js?v=2026-12-18';
-import { setScriptCategories } from './config.js?v=2026-12-18';
-import { StorytellerAnalytics, extractStorytellers } from './analytics.js?v=2026-12-18';
-import { replayGames } from './elo.js?v=2026-12-18';
-import { computeHallOfFame } from './advancedStats.mjs?v=2026-12-18';
+import { fetchGames, fetchScripts, isDemoMode, isNavigationAbort } from './supabase.js?v=2026-12-19';
+import { setScriptCategories } from './config.js?v=2026-12-19';
+import { StorytellerAnalytics, extractStorytellers } from './analytics.js?v=2026-12-19';
+import { replayGames } from './elo.js?v=2026-12-19';
+import { computeHallOfFame } from './advancedStats.mjs?v=2026-12-19';
 import { isChaoticScript, getChaoticScriptNames } from './scriptTraits.mjs?v=chaotic-names-2026-12-03';
 import SITE_CONFIG from './site-config.js?v=2026-12-13';
-import { getLanguage } from './i18n.mjs?v=2026-12-18';
+import { getLanguage } from './i18n.mjs?v=2026-12-19';
 
 function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -473,9 +473,14 @@ function showContent() {
     document.getElementById('content').style.display = 'block';
 }
 
-function showError() {
+function showError(message) {
     document.getElementById('loading').style.display = 'none';
-    document.getElementById('error').style.display = 'block';
+    const errorEl = document.getElementById('error');
+    errorEl.style.display = 'block';
+    const textEl = errorEl.querySelector('.error-text');
+    if (textEl) {
+        textEl.textContent = message ? `Failed to load data: ${message}` : 'Failed to load data';
+    }
     document.getElementById('content').style.display = 'none';
 }
 
@@ -513,7 +518,7 @@ async function initHallOfFamePage() {
     } catch (error) {
         if (isNavigationAbort(error)) return;
         console.error('Failed to initialize Hall of Fame:', error);
-        showError();
+        showError(error?.message);
     }
 }
 

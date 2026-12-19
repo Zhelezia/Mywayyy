@@ -4,7 +4,7 @@
  */
 
 import SITE_CONFIG from './site-config.js?v=2026-12-13';
-import { getCharacterRoleType } from './config.js?v=2026-12-18';
+import { getCharacterRoleType } from './config.js?v=2026-12-19';
 import { experiencedPlayers } from './playerStatus.mjs';
 
 // Constants (from site-config.js)

@@ -4,7 +4,7 @@
  */
 
 import { homebrewRoleTypes } from './homebrewRoleTypes.mjs?v=monsta-2026-11-16';
-import { canonicalCharacterName } from './roleNames.mjs?v=2026-12-18';
+import { canonicalCharacterName } from './roleNames.mjs?v=2026-12-19';
 
 // Scripts considered part of the normal rotation
 // All other scripts are considered Teensyville (small-player scripts)

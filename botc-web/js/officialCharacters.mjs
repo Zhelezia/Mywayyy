@@ -9,8 +9,8 @@
  * release CDN for non-commercial fan-made personal statistics pages.
  */
 
-import { canonicalCharacterName, characterRoleKey } from './roleNames.mjs?v=2026-12-18';
-import { translateRole } from './roleTranslations.mjs?v=2026-12-18';
+import { canonicalCharacterName, characterRoleKey } from './roleNames.mjs?v=2026-12-19';
+import { translateRole } from './roleTranslations.mjs?v=2026-12-19';
 
 export const OFFICIAL_ICON_BASE_URL = 'https://release.botc.app/resources/characters';
 

@@ -1,8 +1,8 @@
-import { fetchGames, isNavigationAbort } from './supabase.js?v=2026-12-18';
+import { fetchGames, isNavigationAbort } from './supabase.js?v=2026-12-19';
 import SITE_CONFIG from './site-config.js?v=2026-12-13';
-import { getLanguage, tr } from './i18n.mjs?v=2026-12-18';
-import { translateRole } from './roleTranslations.mjs?v=2026-12-18';
-import { computeGameOdds } from './elo.js?v=2026-12-18';
+import { getLanguage, tr } from './i18n.mjs?v=2026-12-19';
+import { translateRole } from './roleTranslations.mjs?v=2026-12-19';
+import { computeGameOdds } from './elo.js?v=2026-12-19';
 
 const $ = id => document.getElementById(id);
 let games = [];

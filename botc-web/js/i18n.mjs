@@ -1,4 +1,4 @@
-import { translateRole } from './roleTranslations.mjs?v=2026-12-18';
+import { translateRole } from './roleTranslations.mjs?v=2026-12-19';
 
 const storageKey = 'botc-language';
 const dictionary = {

@@ -12,9 +12,9 @@ import {
     unassignedRoles,
     getCharacterRoleType,
     normalizeScriptName,
-} from './analytics.js?v=2026-12-18';
-import { canonicalCharacterName, characterRoleKey } from './roleNames.mjs?v=2026-12-18';
-import { gameSeatCount } from './gameSize.mjs?v=2026-12-18';
+} from './analytics.js?v=2026-12-19';
+import { canonicalCharacterName, characterRoleKey } from './roleNames.mjs?v=2026-12-19';
+import { gameSeatCount } from './gameSize.mjs?v=2026-12-19';
 
 function playerUniqueTeamInGame(game, playerName) {
     const entries = (game.players || []).filter(p => p.name === playerName);

@@ -9,10 +9,10 @@
  */
 
 // Re-export script helpers from config.js so they share the dynamic category map
-import { categorizeScript, normalizeScriptName } from './config.js?v=2026-12-18';
-import { canonicalCharacterName, characterRoleKey } from './roleNames.mjs?v=2026-12-18';
+import { categorizeScript, normalizeScriptName } from './config.js?v=2026-12-19';
+import { canonicalCharacterName, characterRoleKey } from './roleNames.mjs?v=2026-12-19';
 import { homebrewRoleTypes } from './homebrewRoleTypes.mjs?v=monsta-2026-11-16';
-import { expectedGoodScore } from './elo.js?v=2026-12-18';
+import { expectedGoodScore } from './elo.js?v=2026-12-19';
 export { categorizeScript, normalizeScriptName };
 
 // Character role type mapping
