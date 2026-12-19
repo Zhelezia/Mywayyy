@@ -1,0 +1,583 @@
+{
+  "title_en": "Crow's Reckoning",
+  "title_ru": "Расчёт ворона",
+  "subtitle_en": "Blood on the Clocktower Generated Puzzle",
+  "subtitle_ru": "Сгенерированная головоломка «Кровь на часовой башне»",
+  "question_en": "",
+  "question_ru": "",
+  "language": "en",
+  "players": [
+    {
+      "id": 0,
+      "name": "Leo",
+      "claimed_role": "villageidiot",
+      "is_you": false,
+      "death": {
+        "phase": "day",
+        "number": 1,
+        "cause": "execution"
+      },
+      "claims": [
+        {
+          "type": "villageidiot",
+          "night": 1,
+          "day": 1,
+          "target": 2,
+          "targets": [],
+          "role": "",
+          "roles": [],
+          "count": null,
+          "bool_result": true,
+          "direction": "",
+          "guesses": {},
+          "stmt1": null,
+          "stmt2": null,
+          "inner_claim": null,
+          "extra": {},
+          "custom_text_en": "",
+          "custom_text_ru": ""
+        }
+      ],
+      "custom_quote_en": "",
+      "custom_quote_ru": ""
+    },
+    {
+      "id": 1,
+      "name": "Eve",
+      "claimed_role": "legionary",
+      "is_you": false,
+      "death": null,
+      "claims": [
+        {
+          "type": "legionary",
+          "night": 1,
+          "day": 1,
+          "target": null,
+          "targets": [],
+          "role": "",
+          "roles": [],
+          "count": 0,
+          "bool_result": null,
+          "direction": "",
+          "guesses": {},
+          "stmt1": null,
+          "stmt2": null,
+          "inner_claim": null,
+          "extra": {},
+          "custom_text_en": "",
+          "custom_text_ru": ""
+        },
+        {
+          "type": "legionary",
+          "night": 2,
+          "day": 1,
+          "target": null,
+          "targets": [],
+          "role": "",
+          "roles": [],
+          "count": 0,
+          "bool_result": null,
+          "direction": "",
+          "guesses": {},
+          "stmt1": null,
+          "stmt2": null,
+          "inner_claim": null,
+          "extra": {},
+          "custom_text_en": "",
+          "custom_text_ru": ""
+        },
+        {
+          "type": "legionary",
+          "night": 3,
+          "day": 1,
+          "target": null,
+          "targets": [],
+          "role": "",
+          "roles": [],
+          "count": 0,
+          "bool_result": null,
+          "direction": "",
+          "guesses": {},
+          "stmt1": null,
+          "stmt2": null,
+          "inner_claim": null,
+          "extra": {},
+          "custom_text_en": "",
+          "custom_text_ru": ""
+        }
+      ],
+      "custom_quote_en": "",
+      "custom_quote_ru": ""
+    },
+    {
+      "id": 2,
+      "name": "Claire",
+      "claimed_role": "villageidiot",
+      "is_you": false,
+      "death": {
+        "phase": "day",
+        "number": 2,
+        "cause": "execution"
+      },
+      "claims": [
+        {
+          "type": "villageidiot",
+          "night": 1,
+          "day": 1,
+          "target": 7,
+          "targets": [],
+          "role": "",
+          "roles": [],
+          "count": null,
+          "bool_result": false,
+          "direction": "",
+          "guesses": {},
+          "stmt1": null,
+          "stmt2": null,
+          "inner_claim": null,
+          "extra": {},
+          "custom_text_en": "",
+          "custom_text_ru": ""
+        },
+        {
+          "type": "villageidiot",
+          "night": 2,
+          "day": 1,
+          "target": 6,
+          "targets": [
+            3,
+            4
+          ],
+          "role": "washerwoman",
+          "roles": [
+            "washerwoman",
+            "imp"
+          ],
+          "count": 0,
+          "bool_result": false,
+          "direction": "clockwise",
+          "guesses": {},
+          "stmt1": {
+            "kind": "player_is_evil",
+            "target": 3
+          },
+          "stmt2": {
+            "kind": "player_is_evil",
+            "target": 4
+          },
+          "inner_claim": null,
+          "extra": {},
+          "custom_text_en": "",
+          "custom_text_ru": ""
+        }
+      ],
+      "custom_quote_en": "",
+      "custom_quote_ru": ""
+    },
+    {
+      "id": 3,
+      "name": "Alice",
+      "claimed_role": "legionary",
+      "is_you": false,
+      "death": null,
+      "claims": [
+        {
+          "type": "legionary",
+          "night": 1,
+          "day": 1,
+          "target": null,
+          "targets": [],
+          "role": "",
+          "roles": [],
+          "count": 0,
+          "bool_result": null,
+          "direction": "",
+          "guesses": {},
+          "stmt1": null,
+          "stmt2": null,
+          "inner_claim": null,
+          "extra": {},
+          "custom_text_en": "",
+          "custom_text_ru": ""
+        },
+        {
+          "type": "legionary",
+          "night": 2,
+          "day": 1,
+          "target": null,
+          "targets": [],
+          "role": "",
+          "roles": [],
+          "count": 0,
+          "bool_result": null,
+          "direction": "",
+          "guesses": {},
+          "stmt1": null,
+          "stmt2": null,
+          "inner_claim": null,
+          "extra": {},
+          "custom_text_en": "",
+          "custom_text_ru": ""
+        },
+        {
+          "type": "legionary",
+          "night": 3,
+          "day": 1,
+          "target": null,
+          "targets": [],
+          "role": "",
+          "roles": [],
+          "count": 0,
+          "bool_result": null,
+          "direction": "",
+          "guesses": {},
+          "stmt1": null,
+          "stmt2": null,
+          "inner_claim": null,
+          "extra": {},
+          "custom_text_en": "",
+          "custom_text_ru": ""
+        }
+      ],
+      "custom_quote_en": "",
+      "custom_quote_ru": ""
+    },
+    {
+      "id": 4,
+      "name": "You",
+      "claimed_role": "ravenkeeper",
+      "is_you": true,
+      "death": {
+        "phase": "night",
+        "number": 2,
+        "cause": "demon"
+      },
+      "claims": [
+        {
+          "type": "ravenkeeper",
+          "night": 2,
+          "day": 1,
+          "target": 0,
+          "targets": [],
+          "role": "baron",
+          "roles": [],
+          "count": null,
+          "bool_result": null,
+          "direction": "",
+          "guesses": {},
+          "stmt1": null,
+          "stmt2": null,
+          "inner_claim": null,
+          "extra": {},
+          "custom_text_en": "",
+          "custom_text_ru": ""
+        }
+      ],
+      "custom_quote_en": "",
+      "custom_quote_ru": ""
+    },
+    {
+      "id": 5,
+      "name": "Liam",
+      "claimed_role": "legionary",
+      "is_you": false,
+      "death": null,
+      "claims": [
+        {
+          "type": "legionary",
+          "night": 1,
+          "day": 1,
+          "target": null,
+          "targets": [],
+          "role": "",
+          "roles": [],
+          "count": 2,
+          "bool_result": null,
+          "direction": "",
+          "guesses": {},
+          "stmt1": null,
+          "stmt2": null,
+          "inner_claim": null,
+          "extra": {},
+          "custom_text_en": "",
+          "custom_text_ru": ""
+        },
+        {
+          "type": "legionary",
+          "night": 2,
+          "day": 1,
+          "target": null,
+          "targets": [],
+          "role": "",
+          "roles": [],
+          "count": 1,
+          "bool_result": null,
+          "direction": "",
+          "guesses": {},
+          "stmt1": null,
+          "stmt2": null,
+          "inner_claim": null,
+          "extra": {},
+          "custom_text_en": "",
+          "custom_text_ru": ""
+        },
+        {
+          "type": "legionary",
+          "night": 3,
+          "day": 1,
+          "target": null,
+          "targets": [],
+          "role": "",
+          "roles": [],
+          "count": 1,
+          "bool_result": null,
+          "direction": "",
+          "guesses": {},
+          "stmt1": null,
+          "stmt2": null,
+          "inner_claim": null,
+          "extra": {},
+          "custom_text_en": "",
+          "custom_text_ru": ""
+        }
+      ],
+      "custom_quote_en": "",
+      "custom_quote_ru": ""
+    },
+    {
+      "id": 6,
+      "name": "Dan",
+      "claimed_role": "villageidiot",
+      "is_you": false,
+      "death": {
+        "phase": "night",
+        "number": 3,
+        "cause": "demon"
+      },
+      "claims": [
+        {
+          "type": "villageidiot",
+          "night": 1,
+          "day": 1,
+          "target": 3,
+          "targets": [],
+          "role": "",
+          "roles": [],
+          "count": null,
+          "bool_result": true,
+          "direction": "",
+          "guesses": {},
+          "stmt1": null,
+          "stmt2": null,
+          "inner_claim": null,
+          "extra": {},
+          "custom_text_en": "",
+          "custom_text_ru": ""
+        },
+        {
+          "type": "villageidiot",
+          "night": 2,
+          "day": 1,
+          "target": 1,
+          "targets": [],
+          "role": "",
+          "roles": [],
+          "count": null,
+          "bool_result": false,
+          "direction": "",
+          "guesses": {},
+          "stmt1": null,
+          "stmt2": null,
+          "inner_claim": null,
+          "extra": {},
+          "custom_text_en": "",
+          "custom_text_ru": ""
+        }
+      ],
+      "custom_quote_en": "",
+      "custom_quote_ru": ""
+    },
+    {
+      "id": 7,
+      "name": "Ruby",
+      "claimed_role": "fortuneteller",
+      "is_you": false,
+      "death": null,
+      "claims": [
+        {
+          "type": "fortuneteller",
+          "night": 1,
+          "day": 1,
+          "target": 0,
+          "targets": [
+            6,
+            1
+          ],
+          "role": "washerwoman",
+          "roles": [
+            "washerwoman",
+            "imp"
+          ],
+          "count": 0,
+          "bool_result": true,
+          "direction": "clockwise",
+          "guesses": {},
+          "stmt1": {
+            "kind": "player_is_evil",
+            "target": 0
+          },
+          "stmt2": {
+            "kind": "player_is_evil",
+            "target": 1
+          },
+          "inner_claim": null,
+          "extra": {},
+          "custom_text_en": "",
+          "custom_text_ru": ""
+        },
+        {
+          "type": "fortuneteller",
+          "night": 2,
+          "day": 1,
+          "target": 0,
+          "targets": [
+            3,
+            2
+          ],
+          "role": "washerwoman",
+          "roles": [
+            "washerwoman",
+            "imp"
+          ],
+          "count": 0,
+          "bool_result": true,
+          "direction": "clockwise",
+          "guesses": {},
+          "stmt1": {
+            "kind": "player_is_evil",
+            "target": 0
+          },
+          "stmt2": {
+            "kind": "player_is_evil",
+            "target": 1
+          },
+          "inner_claim": null,
+          "extra": {},
+          "custom_text_en": "",
+          "custom_text_ru": ""
+        },
+        {
+          "type": "fortuneteller",
+          "night": 3,
+          "day": 1,
+          "target": 0,
+          "targets": [
+            0,
+            1
+          ],
+          "role": "washerwoman",
+          "roles": [
+            "washerwoman",
+            "imp"
+          ],
+          "count": 0,
+          "bool_result": false,
+          "direction": "clockwise",
+          "guesses": {},
+          "stmt1": {
+            "kind": "player_is_evil",
+            "target": 0
+          },
+          "stmt2": {
+            "kind": "player_is_evil",
+            "target": 1
+          },
+          "inner_claim": null,
+          "extra": {},
+          "custom_text_en": "",
+          "custom_text_ru": ""
+        }
+      ],
+      "custom_quote_en": "",
+      "custom_quote_ru": ""
+    }
+  ],
+  "hidden_demons": [
+    "imp"
+  ],
+  "hidden_minions": [
+    "spy",
+    "baron",
+    "scarletwoman"
+  ],
+  "hidden_outsiders": [
+    "drunk"
+  ],
+  "fabled_loric": [],
+  "events": [
+    {
+      "type": "execution",
+      "phase_num": 1,
+      "target": 2,
+      "actor": null,
+      "voters": [],
+      "died": true,
+      "text_en": "",
+      "text_ru": ""
+    },
+    {
+      "type": "night_death",
+      "phase_num": 2,
+      "target": 4,
+      "actor": null,
+      "voters": [],
+      "died": true,
+      "text_en": "",
+      "text_ru": ""
+    },
+    {
+      "type": "execution",
+      "phase_num": 2,
+      "target": 0,
+      "actor": null,
+      "voters": [],
+      "died": true,
+      "text_en": "",
+      "text_ru": ""
+    },
+    {
+      "type": "night_death",
+      "phase_num": 3,
+      "target": 6,
+      "actor": null,
+      "voters": [],
+      "died": true,
+      "text_en": "",
+      "text_ru": ""
+    }
+  ],
+  "rules": {
+    "demon_count": 1,
+    "minion_count": 1,
+    "base_outsider_count": 1,
+    "you_cannot_be_evil": true,
+    "you_can_be_drunk": true,
+    "evil_lies_about_role": true,
+    "allow_duplicate_good": false,
+    "mutants_bluff_townsfolk": true,
+    "outsiders_pool": [
+      "recluse",
+      "saint",
+      "butler",
+      "drunk"
+    ],
+    "custom_rule_en": "",
+    "custom_rule_ru": "",
+    "stormcatcher_role": "",
+    "revolutionary_pair": [],
+    "show_hidden_box": true,
+    "puzzle_mode": "standard",
+    "you_forced_role": "",
+    "you_only_evil_as": []
+  }
+}

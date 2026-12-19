@@ -33,13 +33,30 @@ function isAlHadikhiaVariant(name) {
     return previous[candidate.length] <= 2;
 }
 
+const canonicalCache = new Map();
+const roleKeyCache = new Map();
+
 export function canonicalCharacterName(name) {
-    const trimmed = String(name || '').trim().replace(/\s+/g, ' ');
-    if (compactName(trimmed) === 'yaga') return 'Pit-Hag';
-    if (compactName(trimmed) === 'aristocrat') return 'Noble';
-    return isAlHadikhiaVariant(trimmed) ? 'Al-Hadikhia' : trimmed;
+    const raw = String(name || '');
+    const cached = canonicalCache.get(raw);
+    if (cached !== undefined) return cached;
+
+    const trimmed = raw.trim().replace(/\s+/g, ' ');
+    let result;
+    const compact = compactName(trimmed);
+    if (compact === 'yaga') result = 'Pit-Hag';
+    else if (compact === 'aristocrat') result = 'Noble';
+    else result = isAlHadikhiaVariant(trimmed) ? 'Al-Hadikhia' : trimmed;
+
+    canonicalCache.set(raw, result);
+    return result;
 }
 
 export function characterRoleKey(name) {
-    return canonicalCharacterName(name).toLowerCase();
+    const raw = String(name || '');
+    const cached = roleKeyCache.get(raw);
+    if (cached !== undefined) return cached;
+    const result = canonicalCharacterName(raw).toLowerCase();
+    roleKeyCache.set(raw, result);
+    return result;
 }

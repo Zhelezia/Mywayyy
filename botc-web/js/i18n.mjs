@@ -1,4 +1,4 @@
-import { translateRole } from './roleTranslations.mjs?v=2026-12-08';
+import { translateRole } from './roleTranslations.mjs?v=2026-12-18';
 
 const storageKey = 'botc-language';
 const dictionary = {
@@ -146,6 +146,10 @@ const dictionary = {
     'Current Streak':'Текущая серия', 'Last 10 Games':'Последние 10 игр',
     'Best Teammates':'Лучшие союзники', 'Biggest Rivals':'Главные соперники',
     'Role Matchups':'Связки и контрпики', 'Biggest Upsets':'Крупнейшие апсеты',
+    'Duos & Rivalries':'Дуэты и соперники', 'Best Duos':'Лучшие дуэты', 'Fiercest Rivalries':'Главные противостояния',
+    'Hide pairs with fewer than 5 games':'Скрыть пары (< 5 игр)',
+    'Players':'Игроки', 'Dominant vs Rival':'Лидер против соперника', 'Outperformer vs Rival':'Игрок против соперника', 'Record':'Счёт', 'vs Base':'К базе',
+    'No player pairs meet this filter.':'Нет пар игроков по выбранному фильтру.',
     'Matchup Type:':'Тип пары:', 'All Matchups':'Все пары',
     'Demon vs Good':'Демон против добра', 'Evil Duos (Demon + Minion)':'Дуэты зла (Демон + Приспешник)',
     'Evil Duo':'Дуэт зла', 'Hide matchups with fewer than 3 games':'Скрыть пары (< 3 игр)',
@@ -156,6 +160,17 @@ const dictionary = {
     'Pregame Odds':'Шансы до игры', 'Avg Players':'Ср. игроков', 'Top Script':'Основной сценарий',
     'Scripts Run':'Проведённые сценарии', 'By Game Size':'По размеру игры',
     'Starting Roles':'Начальные роли',
+    'Hall of Fame':'Зал славы', 'BOTC Hall of Fame':'Зал славы BOTC',
+    'Group Records & Player Superlatives':'Рекорды группы и номинации игроков',
+    'Meta Trends':'Тренды меты',
+    'Require at least 10 games':'Только игроки с 10+ играми',
+    'Rolling Window:':'Окно усреднения:', 'Recent Good Win %':'Добро (последние игры)',
+    'Avg Table Size':'Средний размер стола', 'Most Active Month':'Самый активный месяц',
+    'Unique Scripts':'Уникальных сценариев', 'Rolling Good Win %':'Скользящий винрейт добра',
+    'Monthly Games & Table Size':'Игры и размер стола по месяцам',
+    'Monthly Breakdown':'Статистика по месяцам', 'Month':'Месяц',
+    'No dated games in this selection.':'Нет игр с указанной датой в выбранном фильтре.',
+    'Personal Insights':'Личные особенности',
     'Character statistics use starting roles and the teams players finished on.':'Статистика ролей учитывает начальные роли и стороны, на которых игроки закончили игру.',
     'rates assume random executions, no character abilities, and optimal skip-at-4 strategy.\n                        Differences from expected reflect your group\'s skill, character choices, and meta.':'предполагают случайные казни, отсутствие способностей и оптимальный пропуск казни при четырёх живых игроках. Разница зависит от навыков, выбора ролей и меты группы.'
 };
@@ -175,6 +190,7 @@ const dynamicRules = [
     [/^Game #(\d+)$/, (_, n) => `Игра №${n}`],
     [/^(.+) Analytics$/, (_, name) => `${name} — аналитика`],
     [/^(.+) Player Stats$/, (_, name) => `${name} — статистика игроков`],
+    [/^(.+) Hall of Fame$/, (_, name) => `${name} — Зал славы`],
     [/^(.+) Games$/, (_, name) => `${name} — игры`],
     [/^(.+) - Rating History$/, (_, name) => `${name} — история рейтинга`],
     [/^(\d+) Demon, (\d+) Minions?$/, (_, demons, minions) => `${demons} ${pluralRu(demons, 'демон', 'демона', 'демонов')}, ${minions} ${pluralRu(minions, 'приспешник', 'приспешника', 'приспешников')}`],
@@ -195,6 +211,7 @@ const dynamicRules = [
 
 let language = 'en';
 try { language = localStorage.getItem(storageKey) === 'ru' ? 'ru' : 'en'; } catch {}
+let hasTranslatedToRu = language === 'ru';
 const originalTitle = typeof document !== 'undefined' ? document.title : '';
 export const getLanguage = () => language;
 export function tr(text, lang = language) {
@@ -282,13 +299,14 @@ function applyTranslations(root = document.body) {
 
 function setLanguage(value) {
     language = value === 'ru' ? 'ru' : 'en';
+    if (language === 'ru') hasTranslatedToRu = true;
     try { localStorage.setItem(storageKey, language); } catch {}
     document.documentElement.lang = language;
     document.title = tr(originalTitle);
     const toggle = document.getElementById('language-toggle');
     if (toggle) { toggle.textContent = language === 'ru' ? '🌐 English' : '🌐 Русский'; toggle.setAttribute('aria-label', language === 'ru' ? 'Switch to English' : 'Переключить на русский'); }
     document.getElementById('language-choice')?.remove();
-    applyTranslations();
+    if (hasTranslatedToRu) applyTranslations();
     if (window.Chart?.instances) Object.values(window.Chart.instances).forEach(localizeChart);
     window.dispatchEvent(new CustomEvent('botc:languagechange', { detail: language }));
 }
@@ -313,8 +331,9 @@ function initialize() {
     }
     toggle.textContent = language === 'ru' ? '🌐 English' : '🌐 Русский';
     toggle.setAttribute('aria-label', language === 'ru' ? 'Switch to English' : 'Переключить на русский');
-    applyTranslations();
+    if (language === 'ru') applyTranslations();
     new MutationObserver(mutations => {
+        if (language !== 'ru') return;
         for (const mutation of mutations) {
             if (mutation.type === 'characterData') translateNode(mutation.target);
             else if (mutation.type === 'attributes') translateAttributes(mutation.target);

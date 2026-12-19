@@ -9,10 +9,10 @@
  */
 
 // Re-export script helpers from config.js so they share the dynamic category map
-import { categorizeScript, normalizeScriptName } from './config.js?v=monsta-2026-11-16';
-import { canonicalCharacterName, characterRoleKey } from './roleNames.mjs?v=monsta-2026-11-16';
+import { categorizeScript, normalizeScriptName } from './config.js?v=2026-12-18';
+import { canonicalCharacterName, characterRoleKey } from './roleNames.mjs?v=2026-12-18';
 import { homebrewRoleTypes } from './homebrewRoleTypes.mjs?v=monsta-2026-11-16';
-import { expectedGoodScore } from './elo.js?v=2026-12-13b';
+import { expectedGoodScore } from './elo.js?v=2026-12-18';
 export { categorizeScript, normalizeScriptName };
 
 // Character role type mapping
@@ -213,30 +213,34 @@ export function normalizeCharacterName(name) {
     return canonicalCharacterName(name).replace(/ /g, '_').toLowerCase().trim();
 }
 
+const analyticsRoleTypeCache = new Map();
+
 /**
  * Get the role type for a character.
  * @param {string} characterName - Character name
  * @returns {string} Role type or 'Unknown'
  */
 export function getCharacterRoleType(characterName) {
-    const normalized = normalizeCharacterName(characterName);
+    const raw = String(characterName || '');
+    const cached = analyticsRoleTypeCache.get(raw);
+    if (cached !== undefined) return cached;
+
+    const normalized = normalizeCharacterName(raw);
+    let result = 'Unknown';
 
     // Try exact match
     if (CHARACTER_ROLE_TYPES[normalized]) {
-        return CHARACTER_ROLE_TYPES[normalized];
-    }
-
-    // Try with hyphen/underscore swaps
-    if (normalized.includes('-')) {
+        result = CHARACTER_ROLE_TYPES[normalized];
+    } else if (normalized.includes('-')) {
         const alt = normalized.replace(/-/g, '_');
-        if (CHARACTER_ROLE_TYPES[alt]) return CHARACTER_ROLE_TYPES[alt];
-    }
-    if (normalized.includes('_')) {
+        if (CHARACTER_ROLE_TYPES[alt]) result = CHARACTER_ROLE_TYPES[alt];
+    } else if (normalized.includes('_')) {
         const alt = normalized.replace(/_/g, '-');
-        if (CHARACTER_ROLE_TYPES[alt]) return CHARACTER_ROLE_TYPES[alt];
+        if (CHARACTER_ROLE_TYPES[alt]) result = CHARACTER_ROLE_TYPES[alt];
     }
 
-    return 'Unknown';
+    analyticsRoleTypeCache.set(raw, result);
+    return result;
 }
 
 /**

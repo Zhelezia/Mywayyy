@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BOTC Hall of Fame</title>
+    <meta name="description" content="Group records, superlatives, and awards for Blood on the Clocktower games">
+
+    <!-- Styles -->
+    <link rel="stylesheet" href="css/styles.css?v=2026-12-08">
+    <link rel="stylesheet" href="css/analytics.css?v=2026-12-18">
+    <link rel="stylesheet" href="css/i18n.css?v=2026-12-08">
+
+    <!-- Preconnect & modulepreload for faster GitHub Pages loads -->
+    <link rel="dns-prefetch" href="https://ptgbxknmdfixscqrikxk.supabase.co">
+    <link rel="preconnect" href="https://ptgbxknmdfixscqrikxk.supabase.co" crossorigin>
+    <link rel="modulepreload" href="js/hallOfFameApp.js?v=2026-12-18">
+    <link rel="modulepreload" href="js/supabase.js?v=2026-12-18">
+    <link rel="modulepreload" href="js/site-config.js?v=2026-12-13">
+    <link rel="modulepreload" href="js/analytics.js?v=2026-12-18">
+    <link rel="modulepreload" href="js/advancedStats.mjs?v=2026-12-18">
+    <link rel="modulepreload" href="js/elo.js?v=2026-12-18">
+    <link rel="modulepreload" href="js/config.js?v=2026-12-18">
+    <link rel="modulepreload" href="js/i18n.mjs?v=2026-12-18">
+
+    <!-- Loading watchdog -->
+    <script>
+    (function () {
+        var capturedError = null;
+        window.addEventListener('error', function (e) {
+            if (!capturedError && e) {
+                var file = e.filename ? e.filename.split('/').pop() : '';
+                capturedError = (e.message || 'Script error') + (file ? ' (in ' + file + ')' : '');
+            }
+        }, true);
+
+        function isHidden(el) {
+            return !el || getComputedStyle(el).display === 'none';
+        }
+
+        window.addEventListener('DOMContentLoaded', function () {
+            setTimeout(function () {
+                var loading = document.getElementById('loading');
+                var content = document.getElementById('content');
+                var errorEl = document.getElementById('error');
+                var stuck = loading && !isHidden(loading) && isHidden(content) && isHidden(errorEl);
+                if (!stuck) return;
+
+                var detected = capturedError
+                    ? '<p style="margin:12px 0;padding:10px 14px;background:rgba(220,38,38,0.15);border:1px solid rgba(220,38,38,0.4);border-radius:6px;color:#fca5a5;font-family:monospace;font-size:0.85rem;word-break:break-word;">Detected error: ' + capturedError + '</p>'
+                    : '';
+
+                loading.className = '';
+                loading.style.display = 'block';
+                loading.style.maxWidth = '640px';
+                loading.style.margin = '40px auto';
+                loading.style.padding = '24px 28px';
+                loading.style.background = '#16213e';
+                loading.style.border = '1px solid #2d3748';
+                loading.style.borderRadius = '10px';
+                loading.style.color = '#eaeaea';
+                loading.style.lineHeight = '1.6';
+                loading.innerHTML =
+                    '<h2 style="margin:0 0 8px;color:#f87171;">Site failed to load</h2>' +
+                    '<p style="margin:0 0 12px;color:#a0a0a0;">The app didn\'t start. Please check your connection or reload.</p>' +
+                    detected +
+                    '<button onclick="location.reload()" style="padding:8px 18px;border:none;border-radius:6px;background:#60a5fa;color:#fff;font-weight:600;cursor:pointer;">Reload</button>';
+            }, 12000);
+        });
+    })();
+    </script>
+</head>
+<body>
+    <div class="container">
+        <!-- Header -->
+        <header>
+            <h1>Hall of Fame</h1>
+            <p>Group Records &amp; Player Superlatives</p>
+            <nav class="header-nav">
+                <a href="index.html">Leaderboard</a>
+                <a href="players.html">Player Stats</a>
+                <a href="hall-of-fame.html" class="active">Hall of Fame</a>
+                <a href="analytics.html">Analytics</a>
+                <a href="games.html">Games</a>
+            </nav>
+        </header>
+
+        <!-- Loading State -->
+        <div id="loading" class="loading">
+            <div class="spinner"></div>
+        </div>
+
+        <!-- Error State -->
+        <div id="error" class="error-message" style="display: none;">
+            <p class="error-text">Failed to load data</p>
+            <button onclick="location.reload()">Retry</button>
+        </div>
+
+        <!-- Main Content -->
+        <div id="content" style="display: none;">
+            <!-- Filters -->
+            <div class="filter-bar">
+                <label for="storyteller-filter">Storyteller:</label>
+                <select id="storyteller-filter">
+                    <option value="All">All Games</option>
+                </select>
+                <label for="game-type-filter">Game Type:</label>
+                <select id="game-type-filter">
+                    <option value="all">All Games</option>
+                    <option value="normal">Normal Only</option>
+                    <option value="teensyville">Teensyville Only</option>
+                </select>
+                <label for="modifier-filter">Modifiers:</label>
+                <select id="modifier-filter">
+                    <option value="all">All Games</option>
+                    <option value="none">No Modifiers</option>
+                    <option value="any">Has Any Modifier</option>
+                    <option value="fabled">Has Fabled</option>
+                    <option value="lorics">Has Lorics</option>
+                </select>
+                <div class="summary-stats">
+                    <span id="summary-games">0 games</span>
+                    <span class="stat-divider">|</span>
+                    <span id="summary-good" class="good-text">Good: 0%</span>
+                    <span class="stat-divider">|</span>
+                    <span id="summary-evil" class="evil-text">Evil: 0%</span>
+                </div>
+            </div>
+
+            <div class="analytics-min-games-row">
+                <label class="analytics-min-games-option">
+                    <input type="checkbox" id="exclude-chaotic-hof" checked>
+                    Exclude chaotic / luck-based scripts
+                </label>
+                <p id="chaotic-hof-note" class="analytics-filter-note" data-i18n-skip></p>
+            </div>
+
+            <p id="hof-note" class="analytics-sub-note" data-i18n-skip>Group records and player superlatives across the filtered games. Click any player name to open their full profile.</p>
+
+            <div class="analytics-min-games-row hof-controls-row">
+                <label class="analytics-min-games-option">
+                    <input type="checkbox" id="hof-min-10-games">
+                    Require at least 10 games
+                </label>
+                <span id="hof-baseline-note" class="analytics-filter-note" data-i18n-skip></span>
+            </div>
+
+            <div id="hof-grid" class="hof-grid" data-i18n-skip></div>
+        </div>
+
+        <!-- Footer -->
+        <footer>
+            <p>
+                Data tracked with love for the Town.<br>
+                <a href="https://github.com/RossFW/botc-stats" target="_blank" rel="noopener">View on GitHub</a>
+            </p>
+        </footer>
+    </div>
+
+    <!-- Game History Modal -->
+    <div class="modal-overlay" id="script-detail-modal">
+        <div class="modal character-detail-modal">
+            <button class="modal-close">&times;</button>
+
+            <div class="char-detail-header">
+                <h2 id="script-detail-name">Game History</h2>
+                <span class="role-type-badge" id="script-detail-category">Games</span>
+            </div>
+
+            <div class="char-detail-section">
+                <h3>Game History</h3>
+                <div class="table-container" style="max-height: 420px; overflow-y: auto;">
+                    <table class="analytics-table" id="script-detail-games-table">
+                        <thead>
+                            <tr>
+                                <th>Game #</th>
+                                <th>Date</th>
+                                <th>Winner</th>
+                                <th>Storyteller</th>
+                                <th>Modifiers</th>
+                            </tr>
+                        </thead>
+                        <tbody id="script-detail-games-body"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Game Detail Modal -->
+    <div class="modal-overlay" id="game-detail-modal">
+        <div class="modal character-detail-modal">
+            <button class="modal-close">&times;</button>
+
+            <div class="char-detail-header">
+                <h2 id="game-detail-title">Game #1</h2>
+                <span class="role-type-badge" id="game-detail-script">Script</span>
+            </div>
+
+            <div class="char-detail-summary">
+                <div class="char-stat-card">
+                    <div class="stat-value" id="game-detail-date">-</div>
+                    <div class="stat-label">Date</div>
+                </div>
+                <div class="char-stat-card">
+                    <div class="stat-value" id="game-detail-winner">-</div>
+                    <div class="stat-label">Winner</div>
+                </div>
+                <div class="char-stat-card">
+                    <div class="stat-value" id="game-detail-st">-</div>
+                    <div class="stat-label">Storyteller</div>
+                </div>
+                <div class="char-stat-card">
+                    <div class="stat-value" id="game-detail-odds" data-i18n-skip>-</div>
+                    <div class="stat-label">Pregame Odds</div>
+                </div>
+            </div>
+
+            <div id="game-detail-modifiers" class="char-detail-section" style="display:none;">
+                <h3>Modifiers</h3>
+                <div id="game-detail-mod-list" class="char-players-list"></div>
+            </div>
+
+            <div class="game-detail-teams">
+                <div class="char-detail-section">
+                    <h3 class="good-text">Good Team</h3>
+                    <div class="table-container">
+                        <table class="analytics-table">
+                            <thead>
+                                <tr><th>Player</th><th>Role</th></tr>
+                            </thead>
+                            <tbody id="game-detail-good-body"></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="char-detail-section">
+                    <h3 class="evil-text">Evil Team</h3>
+                    <div class="table-container">
+                        <table class="analytics-table">
+                            <thead>
+                                <tr><th>Player</th><th>Role</th></tr>
+                            </thead>
+                            <tbody id="game-detail-evil-body"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Application Script -->
+    <script type="module" src="js/hallOfFameApp.js?v=2026-12-18"></script>
+    <script type="module" src="js/i18n.mjs?v=2026-12-18"></script>
+    <script defer src="js/settings.js?v=2026-12-08"></script>
+</body>
+</html>

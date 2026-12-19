@@ -3,24 +3,31 @@
  * Clocktracker-style Played Official Characters panel.
  */
 
-import { fetchGames, fetchScripts, isDemoMode } from './supabase.js?v=2026-12-13';
-import { setScriptCategories } from './config.js?v=monsta-2026-11-16';
+import { fetchGames, fetchScripts, isDemoMode, isNavigationAbort } from './supabase.js?v=2026-12-18';
+import { setScriptCategories } from './config.js?v=2026-12-18';
 import SITE_CONFIG from './site-config.js?v=2026-12-13';
-import { tr, getLanguage } from './i18n.mjs?v=2026-12-13b';
+import { tr, getLanguage, localizeChart } from './i18n.mjs?v=2026-12-18';
+import { translateRole } from './roleTranslations.mjs?v=2026-12-18';
 import { isChaoticScript, getChaoticScriptNames } from './scriptTraits.mjs?v=chaotic-names-2026-12-03';
-import { characterRoleKey } from './roleNames.mjs?v=monsta-2026-11-16';
-import { recalcAll } from './elo.js?v=2026-12-13b';
-import { computePlayerFormAndElo, computePlayerConnections } from './advancedStats.mjs?v=2026-12-13b';
+import { characterRoleKey } from './roleNames.mjs?v=2026-12-18';
+import { replayGames } from './elo.js?v=2026-12-18';
+import { ensureChartJs } from './chartLoader.mjs?v=2026-12-18';
+import {
+    computePlayerFormAndElo,
+    computePlayerConnections,
+    computePlayerRoleTypeStats,
+    computePlayerPersonalInsights,
+} from './advancedStats.mjs?v=2026-12-18';
 import {
     StorytellerAnalytics,
     extractStorytellers,
     getCharacterRoleType,
     startingRoleSeats,
-} from './analytics.js?v=2026-12-13b';
+} from './analytics.js?v=2026-12-18';
 import {
     buildPlayedOfficialCharacters,
     compactCharacterKey,
-} from './officialCharacters.mjs?v=2026-12-08';
+} from './officialCharacters.mjs?v=2026-12-18';
 
 const SELECTED_PLAYER_STORAGE_KEY = 'botc_selected_player';
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -51,10 +58,18 @@ let allGames = [];
 let scriptsForTraits = [];
 let currentAnalytics = null;
 let currentEloPlayers = {};
+let currentGameOdds = new Map();
+let playerRatingChart = null;
+let chartRenderToken = 0;
 let currentCharSort = 'edition';
 let currentSortColumn = {};
 let currentSortAscending = {};
 let copyResetTimer = null;
+let renderedTokensById = new Map();
+let renderedTokensPlayer = '';
+let renderedTokensLang = 'en';
+let sharedArcInjected = false;
+let gridDelegationWired = false;
 
 // ==========================================
 // INITIALIZATION
@@ -69,6 +84,7 @@ async function initPlayersPage() {
         updatePlayerView();
         showContent();
     } catch (error) {
+        if (isNavigationAbort(error)) return;
         console.error('Failed to initialize player stats:', error);
         showError();
     }
@@ -86,6 +102,21 @@ window.addEventListener('botc:languagechange', () => {
     if (currentAnalytics) {
         updatePlayerView();
     }
+});
+
+window.addEventListener('botc:data-refreshed', (e) => {
+    const detail = e.detail;
+    if (!detail || !currentAnalytics) return;
+    const key = detail.key || detail.kind;
+    if (key === 'scripts') {
+        scriptsForTraits = detail.data;
+        setScriptCategories(detail.data);
+        updateChaoticFilterExplanation();
+    } else if (key === 'games') {
+        allGames = detail.data;
+        updateChaoticFilterExplanation();
+    }
+    onFilterChange();
 });
 
 function updateLocalizedCopy() {
@@ -128,7 +159,9 @@ async function loadData() {
     updateChaoticFilterExplanation();
 
     currentAnalytics = new StorytellerAnalytics(getFilteredGames(), 'All');
-    currentEloPlayers = recalcAll(currentAnalytics.games, allGames);
+    const replay = replayGames(currentAnalytics.games, allGames);
+    currentEloPlayers = replay.players;
+    currentGameOdds = replay.gameOdds;
 
     populateStorytellerDropdown();
     populatePlayerDropdown();
@@ -312,7 +345,9 @@ function onFilterChange() {
         modifierFilter,
         gameTypeFilter
     );
-    currentEloPlayers = recalcAll(currentAnalytics.games, allGames);
+    const replay = replayGames(currentAnalytics.games, allGames);
+    currentEloPlayers = replay.players;
+    currentGameOdds = replay.gameOdds;
 
     populatePlayerDropdown(selectedPlayer);
     updatePlayerView();
@@ -342,6 +377,7 @@ function updatePlayerView() {
         summarySection.style.display = 'none';
         tablesContainer.style.display = 'none';
         emptyPrompt.style.display = 'block';
+        destroyPlayerRatingChart();
         updatePlayedCharactersPanel(null, '');
         return;
     }
@@ -370,6 +406,9 @@ function updatePlayerView() {
     document.getElementById('player-chars-pct').textContent = `${completionPct}%`;
 
     updatePlayerEloAndForm(playerName);
+    updatePlayerRoleTypes(playerName);
+    updatePlayerPersonalInsights(playerName);
+    renderPlayerRatingChart(playerName);
     updatePlayerConnections(playerName);
     updatePlayerScriptsTable(stats, playerName);
     updatePlayerRolesTable(stats, playerName);
@@ -445,6 +484,366 @@ function updatePlayerEloAndForm(playerName) {
             last10ChipsEl.replaceChildren();
         }
     }
+}
+
+function updatePlayerRoleTypes(playerName) {
+    const container = document.getElementById('player-role-types-grid');
+    if (!container) return;
+
+    const ru = getLanguage() === 'ru';
+    const roleTypes = computePlayerRoleTypeStats(currentAnalytics.games, playerName);
+    const gamesById = new Map(currentAnalytics.games.map(g => [g.game_id, g]));
+    const displaySelf = playerName.replace(/_/g, ' ');
+
+    container.classList.toggle('has-five', roleTypes.length >= 5);
+    container.replaceChildren();
+
+    const gamesWord = n => {
+        if (!ru) return n === 1 ? 'game' : 'games';
+        const mod100 = Math.abs(n) % 100;
+        const mod10 = mod100 % 10;
+        if (mod10 === 1 && mod100 !== 11) return 'игра';
+        if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'игры';
+        return 'игр';
+    };
+
+    for (const item of roleTypes) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `player-stat-card role-type-stat-card ${item.type.toLowerCase()}`;
+        btn.disabled = item.games === 0;
+
+        const label = tr(item.type);
+        const pctStr = item.winPct !== null ? `${item.winPct.toFixed(1)}%` : '—';
+        const detailStr = item.games > 0
+            ? (ru
+                ? `${item.wins}В–${item.losses}П · ${item.games} ${gamesWord(item.games)}`
+                : `${item.wins}W–${item.losses}L · ${item.games} ${gamesWord(item.games)}`)
+            : (ru ? '0 игр' : '0 games');
+
+        btn.innerHTML = `
+            <div class="stat-value">${pctStr}</div>
+            <div class="stat-label">${escapeHtml(label)}</div>
+            <div class="stat-detail">${escapeHtml(detailStr)}</div>
+        `;
+
+        if (item.games > 0) {
+            btn.title = ru ? 'Нажмите, чтобы открыть игры' : 'Click to inspect games';
+            btn.addEventListener('click', () => {
+                const matched = item.gameIds.map(id => gamesById.get(id)).filter(Boolean);
+                showGameHistory(
+                    `${displaySelf} — ${label}`,
+                    `${matched.length} ${gamesWord(matched.length)}`,
+                    matched,
+                    item.type.toLowerCase()
+                );
+            });
+        }
+        container.appendChild(btn);
+    }
+}
+
+function updatePlayerPersonalInsights(playerName) {
+    const grid = document.getElementById('player-insights-grid');
+    if (!grid) return;
+
+    const lang = getLanguage();
+    const ru = lang === 'ru';
+    const insights = computePlayerPersonalInsights(currentAnalytics.games, playerName, currentGameOdds);
+    const gamesById = new Map(currentAnalytics.games.map(g => [g.game_id, g]));
+    const displaySelf = playerName.replace(/_/g, ' ');
+    const fmtSigned = val => `${val >= 0 ? '+' : '−'}${Math.abs(val).toFixed(1)}%`;
+    const fmtRole = role => (ru ? translateRole(role, 'ru') : role.replace(/_/g, ' '));
+    const fmtRecord = (w, l) => (ru ? `${w}В–${l}П` : `${w}W–${l}L`);
+
+    const cards = [];
+
+    // 1. Evil Draw Rate
+    cards.push({
+        label: ru ? 'Шанс быть злым' : 'Evil Draw Rate',
+        value: insights.evilDraw.games > 0 ? `${insights.evilDraw.pct.toFixed(1)}%` : '—',
+        valueClass: insights.evilDraw.diff >= 4 ? 'evil-text' : '',
+        detail: insights.evilDraw.games > 0
+            ? (ru
+                ? `${insights.evilDraw.count}/${insights.evilDraw.games} (${fmtSigned(insights.evilDraw.diff)} к сред. ${insights.evilDraw.groupPct.toFixed(1)}%)`
+                : `${insights.evilDraw.count}/${insights.evilDraw.games} (${fmtSigned(insights.evilDraw.diff)} vs avg ${insights.evilDraw.groupPct.toFixed(1)}%)`)
+            : (ru ? 'Нет данных' : 'No data'),
+        gameIds: insights.evilDraw.gameIds,
+        modalTitle: ru ? `${displaySelf} — старт за зло` : `${displaySelf} — Started Evil`,
+        badgeClass: 'evil',
+    });
+
+    // 2. Demon Draw Rate
+    cards.push({
+        label: ru ? 'Шанс быть Демоном' : 'Demon Draw Rate',
+        value: insights.demonDraw.games > 0 ? `${insights.demonDraw.pct.toFixed(1)}%` : '—',
+        valueClass: insights.demonDraw.diff >= 3 ? 'evil-text' : '',
+        detail: insights.demonDraw.games > 0
+            ? (ru
+                ? `${insights.demonDraw.count}/${insights.demonDraw.games} (${fmtSigned(insights.demonDraw.diff)} к сред. ${insights.demonDraw.groupPct.toFixed(1)}%)`
+                : `${insights.demonDraw.count}/${insights.demonDraw.games} (${fmtSigned(insights.demonDraw.diff)} vs avg ${insights.demonDraw.groupPct.toFixed(1)}%)`)
+            : (ru ? 'Нет данных' : 'No data'),
+        gameIds: insights.demonDraw.gameIds,
+        modalTitle: ru ? `${displaySelf} — игры Демоном` : `${displaySelf} — Started as Demon`,
+        badgeClass: 'demons',
+    });
+
+    // 3. Clutch / Underdog Record
+    const ud = insights.clutch.underdog;
+    const fav = insights.clutch.favorite;
+    cards.push({
+        label: ru ? 'Винрейт аутсайдером' : 'Underdog Win Rate',
+        value: ud.winPct !== null ? `${ud.winPct.toFixed(1)}%` : '—',
+        valueClass: ud.winPct !== null && ud.winPct >= 50 ? 'good-text' : '',
+        detail: ud.games > 0
+            ? (ru
+                ? `${fmtRecord(ud.wins, ud.losses)} · Фаворитом: ${fav.winPct !== null ? `${fav.winPct.toFixed(0)}% (${fmtRecord(fav.wins, fav.losses)})` : '—'}`
+                : `${fmtRecord(ud.wins, ud.losses)} · Favorite: ${fav.winPct !== null ? `${fav.winPct.toFixed(0)}% (${fmtRecord(fav.wins, fav.losses)})` : '—'}`)
+            : (ru ? 'Нет игр аутсайдером' : 'No underdog games yet'),
+        gameIds: ud.gameIds,
+        modalTitle: ru ? `${displaySelf} — игры аутсайдером` : `${displaySelf} — Underdog Games`,
+        badgeClass: '',
+    });
+
+    // 4. Best & Worst Storyteller
+    const bestSt = insights.bestStoryteller;
+    const worstSt = insights.worstStoryteller;
+    cards.push({
+        label: ru ? 'Лучший рассказчик' : 'Best Storyteller',
+        value: bestSt ? bestSt.name.replace(/_/g, ' ') : '—',
+        valueClass: 'good-text insight-name-val',
+        detail: bestSt
+            ? (ru
+                ? `${bestSt.winPct.toFixed(0)}% (${fmtRecord(bestSt.wins, bestSt.losses)})${worstSt ? ` · Сложнее: ${worstSt.name.replace(/_/g, ' ')} (${worstSt.winPct.toFixed(0)}%)` : ''}`
+                : `${bestSt.winPct.toFixed(0)}% (${fmtRecord(bestSt.wins, bestSt.losses)})${worstSt ? ` · Tough: ${worstSt.name.replace(/_/g, ' ')} (${worstSt.winPct.toFixed(0)}%)` : ''}`)
+            : (ru ? 'Мало данных' : 'Not enough games'),
+        gameIds: bestSt?.gameIds || [],
+        modalTitle: bestSt
+            ? (ru ? `${displaySelf} с рассказчиком ${bestSt.name.replace(/_/g, ' ')}` : `${displaySelf} — ST ${bestSt.name.replace(/_/g, ' ')}`)
+            : '',
+        badgeClass: '',
+    });
+
+    // 5. Best Table Size
+    const bestSz = insights.bestSize;
+    cards.push({
+        label: ru ? 'Лучший размер стола' : 'Best Table Size',
+        value: bestSz ? (ru ? `${bestSz.size} игр.` : `${bestSz.size} players`) : '—',
+        valueClass: 'insight-name-val',
+        detail: bestSz
+            ? `${bestSz.winPct.toFixed(1)}% (${fmtRecord(bestSz.wins, bestSz.losses)})`
+            : (ru ? 'Мало данных' : 'Not enough games'),
+        gameIds: bestSz?.gameIds || [],
+        modalTitle: bestSz
+            ? (ru ? `${displaySelf} — партии на ${bestSz.size}` : `${displaySelf} — ${bestSz.size}-Player Games`)
+            : '',
+        badgeClass: '',
+    });
+
+    // 6. Signature & Cursed Role
+    const sig = insights.signatureRole;
+    const cursed = insights.cursedRole;
+    cards.push({
+        label: ru ? 'Коронная роль' : 'Signature Role',
+        value: sig ? fmtRole(sig.role) : '—',
+        valueClass: 'good-text insight-name-val',
+        detail: sig
+            ? (ru
+                ? `${sig.winPct.toFixed(0)}% (${fmtRecord(sig.wins, sig.losses)})${cursed ? ` · Проклятая: ${fmtRole(cursed.role)} (${cursed.winPct.toFixed(0)}%)` : ''}`
+                : `${sig.winPct.toFixed(0)}% (${fmtRecord(sig.wins, sig.losses)})${cursed ? ` · Cursed: ${fmtRole(cursed.role)} (${cursed.winPct.toFixed(0)}%)` : ''}`)
+            : (ru ? 'Мало данных' : 'Not enough games'),
+        gameIds: sig?.gameIds || [],
+        modalTitle: sig ? `${displaySelf} — ${fmtRole(sig.role)}` : '',
+        badgeClass: sig ? sig.roleType.toLowerCase() : '',
+    });
+
+    const frag = document.createDocumentFragment();
+    for (const item of cards) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'player-stat-card insight-card';
+        const clickable = Array.isArray(item.gameIds) && item.gameIds.length > 0;
+        btn.disabled = !clickable;
+
+        btn.innerHTML = `
+            <div class="stat-label">${escapeHtml(item.label)}</div>
+            <div class="stat-value ${item.valueClass || ''}">${escapeHtml(item.value)}</div>
+            <div class="stat-detail">${escapeHtml(item.detail)}</div>
+        `;
+
+        if (clickable) {
+            btn.title = ru ? 'Нажмите, чтобы открыть игры' : 'Click to inspect games';
+            btn.addEventListener('click', () => {
+                const matched = item.gameIds.map(id => gamesById.get(id)).filter(Boolean);
+                showGameHistory(item.modalTitle, `${matched.length} games`, matched, item.badgeClass);
+            });
+        }
+        frag.appendChild(btn);
+    }
+
+    grid.replaceChildren(frag);
+}
+
+function destroyPlayerRatingChart() {
+    chartRenderToken += 1;
+    if (playerRatingChart) {
+        playerRatingChart.destroy();
+        playerRatingChart = null;
+    }
+}
+
+async function renderPlayerRatingChart(playerName) {
+    const section = document.getElementById('player-chart-section');
+    const canvas = document.getElementById('player-rating-chart');
+    const metaEl = document.getElementById('player-chart-meta');
+    if (!section || !canvas) return;
+
+    destroyPlayerRatingChart();
+    const token = chartRenderToken;
+
+    const eloRecord = currentEloPlayers[playerName] || null;
+    const history = (eloRecord?.splitRatingHistory && eloRecord.splitRatingHistory.length)
+        ? eloRecord.splitRatingHistory
+        : (eloRecord?.ratingHistory || []);
+
+    if (!history.length) {
+        section.style.display = 'none';
+        return;
+    }
+    section.style.display = 'block';
+
+    const ru = getLanguage() === 'ru';
+    if (metaEl) {
+        metaEl.textContent = ru
+            ? `Игр на графике: ${history.length} · Нажмите на легенду, чтобы показать % побед`
+            : `${history.length} games tracked · Click legend items to toggle Win %`;
+    }
+
+    let ChartCtor;
+    try {
+        ChartCtor = await ensureChartJs();
+    } catch (error) {
+        console.warn('Could not load Chart.js:', error);
+        return;
+    }
+
+    if (token !== chartRenderToken) return;
+
+    const labels = history.map(h => `#${h.gameNumber}`);
+    const avgRatings = history.map(h => h.avgRating ?? h.rating);
+    const goodRatings = history.map(h => h.goodRating ?? h.rating);
+    const evilRatings = history.map(h => h.evilRating ?? h.rating);
+    const overallPcts = history.map(h => h.overallWinPct);
+    const goodPcts = history.map(h => h.goodWinPct);
+    const evilPcts = history.map(h => h.evilWinPct);
+
+    playerRatingChart = new ChartCtor(canvas, {
+        type: 'line',
+        data: {
+            labels,
+            datasets: [
+                {
+                    label: 'Avg Elo',
+                    data: avgRatings,
+                    borderColor: '#60a5fa',
+                    backgroundColor: 'rgba(96, 165, 250, 0.1)',
+                    yAxisID: 'y',
+                    tension: 0.14,
+                    pointRadius: labels.length > 40 ? 1.5 : 3,
+                    borderWidth: 2.5,
+                },
+                {
+                    label: 'Good Elo',
+                    data: goodRatings,
+                    borderColor: '#4ade80',
+                    backgroundColor: 'rgba(74, 222, 128, 0.08)',
+                    yAxisID: 'y',
+                    tension: 0.14,
+                    pointRadius: labels.length > 40 ? 1 : 2,
+                    borderWidth: 1.8,
+                },
+                {
+                    label: 'Evil Elo',
+                    data: evilRatings,
+                    borderColor: '#f87171',
+                    backgroundColor: 'rgba(248, 113, 113, 0.08)',
+                    yAxisID: 'y',
+                    tension: 0.14,
+                    pointRadius: labels.length > 40 ? 1 : 2,
+                    borderWidth: 1.8,
+                },
+                {
+                    label: 'Overall Win %',
+                    data: overallPcts,
+                    borderColor: '#a78bfa',
+                    borderDash: [5, 5],
+                    yAxisID: 'y1',
+                    tension: 0.14,
+                    pointRadius: 1.5,
+                    hidden: true,
+                },
+                {
+                    label: 'Good Win %',
+                    data: goodPcts,
+                    borderColor: '#22c55e',
+                    borderDash: [3, 4],
+                    yAxisID: 'y1',
+                    tension: 0.14,
+                    pointRadius: 1.5,
+                    hidden: true,
+                },
+                {
+                    label: 'Evil Win %',
+                    data: evilPcts,
+                    borderColor: '#ef4444',
+                    borderDash: [3, 4],
+                    yAxisID: 'y1',
+                    tension: 0.14,
+                    pointRadius: 1.5,
+                    hidden: true,
+                },
+            ],
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+                legend: { labels: { color: '#eaeaea' } },
+                tooltip: {
+                    backgroundColor: '#1a1a2e',
+                    titleColor: '#eaeaea',
+                    bodyColor: '#cbd5e1',
+                    borderColor: '#2d3748',
+                    borderWidth: 1,
+                },
+            },
+            scales: {
+                x: {
+                    title: { display: true, text: 'Game Number', color: '#a0a0a0' },
+                    ticks: { color: '#a0a0a0', maxTicksLimit: 12 },
+                    grid: { color: 'rgba(255, 255, 255, 0.05)' },
+                },
+                y: {
+                    type: 'linear',
+                    position: 'left',
+                    title: { display: true, text: 'Rating', color: '#60a5fa' },
+                    ticks: { color: '#60a5fa' },
+                    grid: { color: 'rgba(255, 255, 255, 0.06)' },
+                },
+                y1: {
+                    type: 'linear',
+                    position: 'right',
+                    title: { display: true, text: 'Win %', color: '#a78bfa' },
+                    ticks: { color: '#a78bfa' },
+                    grid: { drawOnChartArea: false },
+                    min: 0,
+                    max: 100,
+                },
+            },
+        },
+    });
+    localizeChart(playerRatingChart);
 }
 
 function updatePlayerConnections(playerName) {
@@ -555,7 +954,14 @@ function updatePlayedCharactersPanel(statsArg, playerNameArg) {
     }
 
     const grid = document.getElementById('played-characters-grid');
-    grid.innerHTML = '';
+    ensureSharedTokenArc();
+    wireGridDelegation(grid);
+
+    renderedTokensById = new Map();
+    renderedTokensPlayer = playerName;
+    renderedTokensLang = lang;
+
+    const frag = document.createDocumentFragment();
 
     for (const group of data.groups) {
         const section = document.createElement('div');
@@ -588,7 +994,8 @@ function updatePlayedCharactersPanel(statsArg, playerNameArg) {
                 tokenGrid.dataset.columns = String(group.columns);
 
                 for (const char of ed.characters) {
-                    tokenGrid.appendChild(createCharacterToken(char, playerName, lang));
+                    renderedTokensById.set(char.id, char);
+                    tokenGrid.appendChild(createCharacterToken(char, lang));
                 }
 
                 edBlock.appendChild(tokenGrid);
@@ -602,17 +1009,75 @@ function updatePlayedCharactersPanel(statsArg, playerNameArg) {
             tokenGrid.dataset.columns = String(group.columns);
 
             for (const char of group.characters) {
-                const tokenEl = createCharacterToken(char, playerName, lang);
-                tokenGrid.appendChild(tokenEl);
+                renderedTokensById.set(char.id, char);
+                tokenGrid.appendChild(createCharacterToken(char, lang));
             }
 
             section.appendChild(tokenGrid);
         }
 
-        grid.appendChild(section);
+        frag.appendChild(section);
     }
 
+    grid.replaceChildren(frag);
     return data;
+}
+
+function ensureSharedTokenArc() {
+    if (sharedArcInjected || document.getElementById('botc-shared-token-arc')) {
+        sharedArcInjected = true;
+        return;
+    }
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('width', '0');
+    svg.setAttribute('height', '0');
+    svg.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden;pointer-events:none;';
+    const defs = document.createElementNS(SVG_NS, 'defs');
+    const path = document.createElementNS(SVG_NS, 'path');
+    path.setAttribute('id', 'botc-shared-token-arc');
+    path.setAttribute('d', 'M 10,55 A 40,40 0 0 0 90,55');
+    defs.appendChild(path);
+    svg.appendChild(defs);
+    document.body.appendChild(svg);
+    sharedArcInjected = true;
+}
+
+function wireGridDelegation(grid) {
+    if (!grid || gridDelegationWired) return;
+    gridDelegationWired = true;
+
+    grid.addEventListener('click', (e) => {
+        const tokenEl = e.target.closest('.char-token.is-played');
+        if (!tokenEl || !renderedTokensPlayer || !currentAnalytics) return;
+        const char = renderedTokensById.get(tokenEl.dataset.characterId);
+        if (!char) return;
+        const games = currentAnalytics.games.filter(g =>
+            (g.players || []).some(p => p.name === renderedTokensPlayer && playerHasOfficialCharacter(p, char.id))
+        );
+        const titleText = renderedTokensLang === 'ru'
+            ? `${renderedTokensPlayer.replace(/_/g, ' ')} — ${char.displayName}`
+            : `${renderedTokensPlayer.replace(/_/g, ' ')} as ${char.displayName}`;
+        showGameHistory(titleText, tr(char.team, renderedTokensLang), games, char.team.toLowerCase());
+    });
+
+    const handleEnter = (e) => {
+        const tokenEl = e.target.closest('.char-token');
+        if (!tokenEl) return;
+        const char = renderedTokensById.get(tokenEl.dataset.characterId);
+        if (char) showTooltip(tokenEl, char, renderedTokensLang);
+    };
+    const handleLeave = (e) => {
+        const tokenEl = e.target.closest('.char-token');
+        if (!tokenEl) return;
+        if (e.relatedTarget && tokenEl.contains(e.relatedTarget)) return;
+        hideTooltip();
+    };
+
+    grid.addEventListener('mouseover', handleEnter);
+    grid.addEventListener('focusin', handleEnter);
+    grid.addEventListener('mouseout', handleLeave);
+    grid.addEventListener('focusout', handleLeave);
 }
 
 async function copyShareLink() {
@@ -638,7 +1103,7 @@ async function copyShareLink() {
     }, 2000);
 }
 
-function createCharacterToken(char, playerName, lang) {
+function createCharacterToken(char, lang) {
     const el = document.createElement(char.played ? 'button' : 'div');
     if (char.played) {
         el.type = 'button';
@@ -665,9 +1130,7 @@ function createCharacterToken(char, playerName, lang) {
     img.loading = 'lazy';
     img.decoding = 'async';
     img.referrerPolicy = 'no-referrer';
-    img.addEventListener('error', () => {
-        el.classList.add('icon-failed');
-    });
+    img.onerror = () => { el.classList.add('icon-failed'); };
     el.appendChild(img);
 
     // Monogram fallback if icon fails to load
@@ -682,9 +1145,8 @@ function createCharacterToken(char, playerName, lang) {
         .toUpperCase();
     el.appendChild(fallback);
 
-    // Curved bottom label SVG (authentic Blood on the Clocktower token arc)
-    const arcSvg = createCurvedLabelSvg(char.id, char.displayName);
-    el.appendChild(arcSvg);
+    // Curved bottom label SVG referencing the single shared arc path
+    el.appendChild(createCurvedLabelSvg(char.displayName));
 
     // Compact metric corner pill for played characters
     if (char.played) {
@@ -695,41 +1157,16 @@ function createCharacterToken(char, playerName, lang) {
             ? `${Math.round(char.winPct)}%`
             : String(char.games);
         el.appendChild(metric);
-
-        el.addEventListener('click', () => {
-            const games = currentAnalytics.games.filter(g =>
-                (g.players || []).some(p => p.name === playerName && playerHasOfficialCharacter(p, char.id))
-            );
-            const titleText = lang === 'ru'
-                ? `${playerName.replace(/_/g, ' ')} — ${char.displayName}`
-                : `${playerName.replace(/_/g, ' ')} as ${char.displayName}`;
-            showGameHistory(titleText, tr(char.team, lang), games, char.team.toLowerCase());
-        });
     }
-
-    // Hover & focus tooltip
-    const onShow = () => showTooltip(el, char, lang);
-    el.addEventListener('mouseenter', onShow);
-    el.addEventListener('focus', onShow);
-    el.addEventListener('mouseleave', hideTooltip);
-    el.addEventListener('blur', hideTooltip);
 
     return el;
 }
 
-function createCurvedLabelSvg(id, label) {
+function createCurvedLabelSvg(label) {
     const svg = document.createElementNS(SVG_NS, 'svg');
     svg.setAttribute('class', 'char-token-arc');
     svg.setAttribute('viewBox', '0 0 100 100');
     svg.setAttribute('aria-hidden', 'true');
-
-    const pathId = `token-arc-${id}`;
-    const defs = document.createElementNS(SVG_NS, 'defs');
-    const path = document.createElementNS(SVG_NS, 'path');
-    path.setAttribute('id', pathId);
-    path.setAttribute('d', 'M 10,55 A 40,40 0 0 0 90,55');
-    defs.appendChild(path);
-    svg.appendChild(defs);
 
     const text = document.createElementNS(SVG_NS, 'text');
     const length = label.length;
@@ -737,7 +1174,7 @@ function createCurvedLabelSvg(id, label) {
     text.setAttribute('font-size', String(fontSize));
 
     const textPath = document.createElementNS(SVG_NS, 'textPath');
-    textPath.setAttribute('href', `#${pathId}`);
+    textPath.setAttribute('href', '#botc-shared-token-arc');
     textPath.setAttribute('startOffset', '50%');
     textPath.setAttribute('text-anchor', 'middle');
     textPath.textContent = label;

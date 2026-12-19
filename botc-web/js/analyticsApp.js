@@ -2,19 +2,21 @@
  * Analytics Application - Main entry point for the analytics dashboard.
  */
 
-import { fetchGames, fetchScripts, isDemoMode } from './supabase.js?v=2026-12-13';
-import { setScriptCategories } from './config.js?v=monsta-2026-11-16';
+import { fetchGames, fetchScripts, isDemoMode, isNavigationAbort } from './supabase.js?v=2026-12-18';
+import { setScriptCategories } from './config.js?v=2026-12-18';
 import SITE_CONFIG from './site-config.js?v=2026-12-13';
-import { localizeChart, tr, getLanguage } from './i18n.mjs?v=2026-12-13b';
+import { localizeChart, tr, getLanguage } from './i18n.mjs?v=2026-12-18';
 import { isChaoticScript, getChaoticScriptNames } from './scriptTraits.mjs?v=chaotic-names-2026-12-03';
-import { characterRoleKey } from './roleNames.mjs?v=monsta-2026-11-16';
-import { gameSeatCount, expectedGoodWinPct, evilTeamLabel } from './gameSize.mjs?v=travellers-2026-11-16';
-import { computeGameOdds } from './elo.js?v=2026-12-13b';
+import { characterRoleKey } from './roleNames.mjs?v=2026-12-18';
+import { gameSeatCount, expectedGoodWinPct, evilTeamLabel } from './gameSize.mjs?v=2026-12-18';
+import { replayGames } from './elo.js?v=2026-12-18';
 import {
     computeBiggestUpsets,
     computeRoleMatchups,
     computeStorytellerBreakdowns,
-} from './advancedStats.mjs?v=2026-12-13b';
+    computeGlobalPlayerPairs,
+    computeMetaTrends,
+} from './advancedStats.mjs?v=2026-12-18';
 import {
     StorytellerAnalytics,
     extractStorytellers,
@@ -23,7 +25,8 @@ import {
     analyzeHeadToHead,
     calculateCharacterElo,
     getCharacterScriptBreakdown, unassignedRoles, startingRoleSeats
-} from './analytics.js?v=2026-12-13b';
+} from './analytics.js?v=2026-12-18';
+import { ensureChartJs } from './chartLoader.mjs?v=2026-12-18';
 
 function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -59,11 +62,29 @@ function updateStartingRoleLabels() {
             ? 'Игры, в которых победил аутсайдер по Эло до игры (средний Эло добра против среднего Эло зла). Нажмите на строку, чтобы открыть детали игры.'
             : 'Games where the pregame Elo underdog won (computed from each side\'s pregame Good Elo vs. Evil Elo average). Click any row to open game details.';
     }
+    const pairsNote = document.getElementById('pairs-note');
+    if (pairsNote) {
+        pairsNote.textContent = ru
+            ? 'Лучшие дуэты и противостояния отсортированы по разнице с ожидаемым винрейтом пары (на основе личных винрейтов игроков за добро и зло) с учётом числа игр. Нажмите на строку, чтобы открыть разбор 1 на 1.'
+            : 'Top teammate duos and rivalries ranked by lift over each pair’s expected win rate (based on their individual Good/Evil win rates), weighted by games played. Click any row to open their full Head-to-Head breakdown.';
+    }
+    const trendsNote = document.getElementById('trends-note');
+    if (trendsNote) {
+        trendsNote.textContent = ru
+            ? 'Отслеживайте, как со временем меняются баланс добра и зла, активность группы и средний размер партий.'
+            : 'Track how your group’s Good vs. Evil balance, play frequency, and table sizes evolve over time.';
+    }
 }
 window.addEventListener('botc:languagechange', updateStartingRoleLabels);
 window.addEventListener('botc:languagechange', updateChaoticFilterExplanation);
 window.addEventListener('botc:languagechange', () => {
-    if (currentAnalytics) updateRoleMatchupsTab();
+    if (!currentAnalytics) return;
+    dirtyTabs.add('role-matchups');
+    dirtyTabs.add('pairs');
+    dirtyTabs.add('meta-trends');
+    if (['role-matchups', 'pairs', 'meta-trends'].includes(activeTab)) {
+        renderTabIfDirty(activeTab);
+    }
 });
 
 // ==========================================
@@ -73,11 +94,66 @@ window.addEventListener('botc:languagechange', () => {
 let allGames = [];
 let scriptsForTraits = [];
 let currentAnalytics = null;
-let characterEloRatings = {};  // Global character ELO ratings
-let currentGameOdds = new Map();
-let currentStorytellerBreakdowns = {};
+let currentAnalyticsGames = [];
+let characterEloRatings = null;  // Lazily calculated when Characters tab is viewed
+let currentReplayResult = null;  // Lazily calculated { players, gameOdds }
+let currentStorytellerBreakdowns = null; // Lazily calculated for Storytellers tab/modal
+let trendsRollingChart = null;
+let trendsMonthlyChart = null;
+let activeTab = 'pairs';
+const LAZY_TABS = ['pairs', 'meta-trends', 'scripts', 'characters', 'role-matchups', 'upsets', 'modifiers', 'game-size', 'storytellers'];
+let dirtyTabs = new Set(LAZY_TABS);
 let currentSortColumn = {};
 let currentSortAscending = {};
+
+function markAllTabsDirty() {
+    dirtyTabs = new Set(LAZY_TABS);
+}
+
+function ensureCharacterElo() {
+    if (!characterEloRatings) {
+        characterEloRatings = calculateCharacterElo(currentAnalyticsGames);
+    }
+    return characterEloRatings;
+}
+
+function ensureReplayResult() {
+    if (!currentReplayResult) {
+        currentReplayResult = replayGames(currentAnalytics?.games || currentAnalyticsGames, allGames);
+    }
+    return currentReplayResult;
+}
+
+function ensureGameOdds() {
+    return ensureReplayResult().gameOdds;
+}
+
+function ensureEloPlayers() {
+    return ensureReplayResult().players;
+}
+
+function ensureStorytellerBreakdowns() {
+    if (!currentStorytellerBreakdowns && currentAnalytics) {
+        currentStorytellerBreakdowns = computeStorytellerBreakdowns(currentAnalytics.games);
+    }
+    return currentStorytellerBreakdowns || {};
+}
+
+function renderTabIfDirty(tabId) {
+    if (!currentAnalytics || !dirtyTabs.has(tabId)) return;
+    dirtyTabs.delete(tabId);
+    switch (tabId) {
+        case 'pairs': updatePairsTab(); break;
+        case 'meta-trends': updateMetaTrendsTab(); break;
+        case 'scripts': updateScriptsTab(); break;
+        case 'characters': updateCharactersTab(); break;
+        case 'role-matchups': updateRoleMatchupsTab(); break;
+        case 'upsets': updateUpsetsTab(); break;
+        case 'modifiers': updateModifiersTab(); break;
+        case 'game-size': updateGameSizeTab(); break;
+        case 'storytellers': updateStorytellersTab(); break;
+    }
+}
 
 // ==========================================
 // INITIALIZATION
@@ -90,6 +166,7 @@ async function initAnalyticsPage() {
         setupEventListeners();
         showContent();
     } catch (error) {
+        if (isNavigationAbort(error)) return;
         console.error('Failed to initialize analytics:', error);
         showError();
     }
@@ -131,34 +208,26 @@ async function loadData() {
     allGames = games;
     updateChaoticFilterExplanation();
 
-    // Initialize analytics with all games
-    const analyticsGames = getAnalyticsGames();
-    currentAnalytics = new StorytellerAnalytics(analyticsGames, 'All');
+    // Initialize analytics with all games (heavy derived caches stay lazy per tab)
+    currentAnalyticsGames = getAnalyticsGames();
+    currentAnalytics = new StorytellerAnalytics(currentAnalyticsGames, 'All');
+    characterEloRatings = null;
+    currentReplayResult = null;
+    currentStorytellerBreakdowns = null;
+    markAllTabsDirty();
 
-    // Calculate character ELO ratings (uses all games for global rating)
-    characterEloRatings = calculateCharacterElo(analyticsGames);
-    currentGameOdds = computeGameOdds(analyticsGames, allGames);
-    currentStorytellerBreakdowns = computeStorytellerBreakdowns(currentAnalytics.games);
+    const activeBtn = document.querySelector('.tab-btn.active');
+    if (activeBtn?.dataset.tab) activeTab = activeBtn.dataset.tab;
 
-    // Populate storyteller dropdown
+    // Populate dropdowns
     populateStorytellerDropdown();
-
-    // Populate player dropdowns
     populatePlayerDropdowns();
-
-    // Populate script filter dropdown
     populateScriptFilterDropdown();
     populateGameSizePlayerFilter();
 
-    // Update all displays
+    // Update summary and only the currently visible tab
     updateSummary();
-    updateScriptsTab();
-    updateCharactersTab();
-    updateRoleMatchupsTab();
-    updateUpsetsTab();
-    updateModifiersTab();
-    updateGameSizeTab();
-    updateStorytellersTab();
+    renderTabIfDirty(activeTab);
 }
 
 /**
@@ -188,6 +257,8 @@ function setupEventListeners() {
     document.getElementById('hide-roles-under-5-games').addEventListener('change', updateCharactersTab);
     document.getElementById('matchup-type-filter')?.addEventListener('change', updateRoleMatchupsTab);
     document.getElementById('hide-matchups-under-3-games')?.addEventListener('change', updateRoleMatchupsTab);
+    document.getElementById('hide-pairs-under-5-games')?.addEventListener('change', updatePairsTab);
+    document.getElementById('trends-window-select')?.addEventListener('change', updateMetaTrendsTab);
 
     // Head-to-head analyze button
     document.getElementById('h2h-analyze-btn').addEventListener('click', analyzeH2H);
@@ -237,6 +308,22 @@ function setupEventListeners() {
             if (e.target === stModal) closeStorytellerDetail();
         });
     }
+
+    // Silently apply fresh data if background stale-while-revalidate finishes with newer records
+    window.addEventListener('botc:data-refreshed', (event) => {
+        const detail = event.detail || {};
+        if (detail.key === 'scripts' && Array.isArray(detail.data)) {
+            scriptsForTraits = detail.data;
+            setScriptCategories(detail.data);
+            updateChaoticFilterExplanation();
+            onFilterChange();
+        } else if (detail.key === 'games' && Array.isArray(detail.data)) {
+            allGames = detail.data;
+            updateChaoticFilterExplanation();
+            populateStorytellerDropdown();
+            onFilterChange();
+        }
+    });
 }
 
 /**
@@ -264,6 +351,8 @@ function showError() {
  * @param {string} tabId - Tab ID to switch to
  */
 function switchTab(tabId) {
+    activeTab = tabId;
+
     // Update tab buttons
     document.querySelectorAll('.tab-btn').forEach(btn => {
         btn.classList.toggle('active', btn.dataset.tab === tabId);
@@ -273,6 +362,9 @@ function switchTab(tabId) {
     document.querySelectorAll('.tab-content').forEach(content => {
         content.classList.toggle('active', content.id === `${tabId}-tab`);
     });
+
+    // Lazily render this tab on first visit after load or filter change
+    renderTabIfDirty(tabId);
 }
 
 // ==========================================
@@ -284,15 +376,19 @@ function switchTab(tabId) {
  */
 function populateStorytellerDropdown() {
     const select = document.getElementById('storyteller-filter');
+    const selected = select.value || 'All';
     const storytellers = extractStorytellers(allGames);
 
-    // Keep "All Games" option, add storytellers
+    select.innerHTML = '<option value="All">All Games</option>';
+    const frag = document.createDocumentFragment();
     storytellers.forEach(st => {
         const option = document.createElement('option');
         option.value = st;
         option.textContent = st.replace(/_/g, ' ');
-        select.appendChild(option);
+        frag.appendChild(option);
     });
+    select.appendChild(frag);
+    select.value = storytellers.includes(selected) ? selected : 'All';
 }
 
 /**
@@ -358,23 +454,18 @@ function onFilterChange() {
     const storyteller = document.getElementById('storyteller-filter').value;
     const modifierFilter = document.getElementById('modifier-filter').value;
     const gameTypeFilter = document.getElementById('game-type-filter').value;
-    const analyticsGames = getAnalyticsGames();
-    currentAnalytics = new StorytellerAnalytics(analyticsGames, storyteller, modifierFilter, gameTypeFilter);
-    characterEloRatings = calculateCharacterElo(analyticsGames);
-    currentGameOdds = computeGameOdds(analyticsGames, allGames);
-    currentStorytellerBreakdowns = computeStorytellerBreakdowns(currentAnalytics.games);
+    currentAnalyticsGames = getAnalyticsGames();
+    currentAnalytics = new StorytellerAnalytics(currentAnalyticsGames, storyteller, modifierFilter, gameTypeFilter);
+    characterEloRatings = null;
+    currentReplayResult = null;
+    currentStorytellerBreakdowns = null;
+    markAllTabsDirty();
     populateScriptFilterDropdown();
-
-    // Update all displays
-    updateSummary();
-    updateScriptsTab();
-    updateCharactersTab();
-    updateRoleMatchupsTab();
-    updateUpsetsTab();
-    updateModifiersTab();
     populateGameSizePlayerFilter();
-    updateGameSizeTab();
-    updateStorytellersTab();
+
+    // Update summary and only the currently active tab; hidden tabs render lazily on switch
+    updateSummary();
+    renderTabIfDirty(activeTab);
 
     document.getElementById('h2h-results').style.display = 'none';
     document.getElementById('h2h-no-results').style.display = 'block';
@@ -461,6 +552,8 @@ function updateScriptsTab() {
     const entries = currentAnalytics.getScriptStatsArray(sortCol, sortAsc);
     const hideLowCountScripts = document.getElementById('hide-scripts-under-5-games').checked;
 
+    const frag = document.createDocumentFragment();
+
     // Add script rows
     for (const [script, stats] of entries.filter(([, stats]) => !hideLowCountScripts || stats.games >= 5)) {
         const row = document.createElement('tr');
@@ -477,14 +570,14 @@ function updateScriptsTab() {
             <td class="mod-count">${modLabel}</td>
         `;
         row.addEventListener('click', () => showScriptDetail(script));
-        tbody.appendChild(row);
+        frag.appendChild(row);
     }
 
     // Add separator
     const sepRow = document.createElement('tr');
     sepRow.className = 'separator-row';
     sepRow.innerHTML = '<td colspan="8"></td>';
-    tbody.appendChild(sepRow);
+    frag.appendChild(sepRow);
 
     // Add category totals
     for (const [cat, totals] of Object.entries(currentAnalytics.categoryTotals)) {
@@ -513,8 +606,10 @@ function updateScriptsTab() {
             });
             showGameHistory(`${cat} Total`, `${games.length} games`, games);
         });
-        tbody.appendChild(row);
+        frag.appendChild(row);
     }
+
+    tbody.appendChild(frag);
 }
 
 // ==========================================
@@ -535,9 +630,10 @@ function updateCharactersTab() {
     const hideLowCountRoles = document.getElementById('hide-roles-under-5-games').checked;
     const visibleCharacters = characters.filter(char => !hideLowCountRoles || char.games >= 5);
 
-    // Add ELO ratings to each character
+    // Add ELO ratings to each character (computed lazily on first view)
+    const charElo = ensureCharacterElo();
     const charactersWithElo = visibleCharacters.map(char => {
-        const eloData = characterEloRatings[char.character];
+        const eloData = charElo[char.character];
         return {
             ...char,
             elo: eloData ? Math.round(eloData.rating) : null
@@ -551,6 +647,7 @@ function updateCharactersTab() {
         charactersWithElo.sort((a, b) => ascending ? a.elo - b.elo : b.elo - a.elo);
     }
 
+    const frag = document.createDocumentFragment();
     for (const char of charactersWithElo) {
         const row = document.createElement('tr');
         row.dataset.character = char.character;
@@ -574,8 +671,9 @@ function updateCharactersTab() {
             showCharacterDetail(char.character, char.role_type, char.elo);
         });
 
-        tbody.appendChild(row);
+        frag.appendChild(row);
     }
+    tbody.appendChild(frag);
 
     if (hideLowCountRoles && charactersWithElo.length === 0) {
         const row = document.createElement('tr');
@@ -631,6 +729,7 @@ function updateRoleMatchupsTab() {
     const ru = getLanguage() === 'ru';
     const fmtSigned = val => `${val >= 0 ? '+' : '−'}${Math.abs(val).toFixed(1)}%`;
 
+    const frag = document.createDocumentFragment();
     for (const m of matchups) {
         const row = document.createElement('tr');
         row.style.cursor = 'pointer';
@@ -660,8 +759,9 @@ function updateRoleMatchupsTab() {
             const sep = isDuo ? ' + ' : ' vs ';
             showGameHistory(`${m.roleA.replace(/_/g, ' ')}${sep}${m.roleB.replace(/_/g, ' ')}`, `${matchedGames.length} games`, matchedGames);
         });
-        tbody.appendChild(row);
+        frag.appendChild(row);
     }
+    tbody.appendChild(frag);
 }
 
 // ==========================================
@@ -673,7 +773,7 @@ function updateUpsetsTab() {
     if (!tbody) return;
     tbody.innerHTML = '';
 
-    const upsets = computeBiggestUpsets(currentAnalytics.games, currentGameOdds, { limit: 40 });
+    const upsets = computeBiggestUpsets(currentAnalytics.games, ensureGameOdds(), { limit: 40 });
     const sortCol = currentSortColumn['upsets-table'];
     if (sortCol) {
         const asc = currentSortAscending['upsets-table'];
@@ -701,6 +801,7 @@ function updateUpsetsTab() {
     }
 
     const dateLocale = getLanguage() === 'ru' ? 'ru-RU' : undefined;
+    const frag = document.createDocumentFragment();
     for (const u of upsets) {
         const row = document.createElement('tr');
         row.style.cursor = 'pointer';
@@ -716,8 +817,392 @@ function updateUpsetsTab() {
             <td>${escapeHtml((u.storyteller || '-').replace(/_/g, ' ').replace(/\+/g, ', '))}</td>
         `;
         row.addEventListener('click', () => showGameDetail(u.game));
-        tbody.appendChild(row);
+        frag.appendChild(row);
     }
+    tbody.appendChild(frag);
+}
+
+// ==========================================
+// DUOS & RIVALRIES TAB
+// ==========================================
+
+/**
+ * Switch to the Head-to-Head tab, prefill both players, and immediately run analysis.
+ */
+function openHeadToHead(player1, player2) {
+    const p1Select = document.getElementById('h2h-player1');
+    const p2Select = document.getElementById('h2h-player2');
+    if (!p1Select || !p2Select) return;
+
+    p1Select.value = player1;
+    p2Select.value = player2;
+    switchTab('head-to-head');
+    analyzeH2H();
+
+    const tabEl = document.getElementById('head-to-head-tab');
+    if (tabEl) {
+        tabEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+}
+
+function updatePairsTab() {
+    const duosBody = document.getElementById('best-duos-body');
+    const rivalsBody = document.getElementById('fiercest-rivalries-body');
+    if (!duosBody || !rivalsBody || !currentAnalytics) return;
+
+    duosBody.innerHTML = '';
+    rivalsBody.innerHTML = '';
+
+    const minGames = document.getElementById('hide-pairs-under-5-games')?.checked ? 5 : 2;
+    const { bestDuos, fiercestRivals } = computeGlobalPlayerPairs(currentAnalytics.games, {
+        minGames,
+        limit: 15,
+    });
+    const ru = getLanguage() === 'ru';
+    const h2hBtnLabel = ru ? '1 на 1 →' : 'H2H →';
+    const baseLabel = ru ? 'база' : 'base';
+    const fmtSigned = val => `${val >= 0 ? '+' : '−'}${Math.abs(val).toFixed(1)}%`;
+
+    if (bestDuos.length === 0) {
+        duosBody.innerHTML = '<tr><td colspan="7" class="analytics-empty">No player pairs meet this filter.</td></tr>';
+    } else {
+        const duosFrag = document.createDocumentFragment();
+        bestDuos.forEach((d, idx) => {
+            const row = document.createElement('tr');
+            row.style.cursor = 'pointer';
+            const nameA = d.playerA.replace(/_/g, ' ');
+            const nameB = d.playerB.replace(/_/g, ' ');
+            const recordStr = ru ? `${d.wins}В–${d.losses}П` : `${d.wins}W–${d.losses}L`;
+            const liftClass = d.weightedLift > 0.05 ? 'good-text' : d.weightedLift < -0.05 ? 'evil-text' : '';
+            row.title = ru
+                ? `Факт: ${d.winPct.toFixed(1)}% против ожидаемых ${d.expectedWinPct.toFixed(1)}% (разница ${fmtSigned(d.rawLift)}, с учётом ${d.games} игр: ${fmtSigned(d.weightedLift)}) · За добро: ${d.bothGoodGames}, за зло: ${d.bothEvilGames}`
+                : `Actual: ${d.winPct.toFixed(1)}% vs ${d.expectedWinPct.toFixed(1)}% expected from individual win rates (raw ${fmtSigned(d.rawLift)}, weighted over ${d.games} games: ${fmtSigned(d.weightedLift)}) · Both Good: ${d.bothGoodGames}, Both Evil: ${d.bothEvilGames}`;
+            row.innerHTML = `
+                <td>${idx + 1}</td>
+                <td><strong>${escapeHtml(nameA)}</strong> &amp; <strong>${escapeHtml(nameB)}</strong></td>
+                <td data-i18n-skip>${recordStr}</td>
+                <td class="good-text"><strong>${d.winPct.toFixed(1)}%</strong></td>
+                <td class="${liftClass}" data-i18n-skip><strong>${fmtSigned(d.weightedLift)}</strong> <span class="matchup-count">(${baseLabel} ${d.expectedWinPct.toFixed(1)}%)</span></td>
+                <td>${d.games}</td>
+                <td><button type="button" class="h2h-jump-link" data-i18n-skip>${h2hBtnLabel}</button></td>
+            `;
+            row.addEventListener('click', () => openHeadToHead(d.playerA, d.playerB));
+            duosFrag.appendChild(row);
+        });
+        duosBody.appendChild(duosFrag);
+    }
+
+    if (fiercestRivals.length === 0) {
+        rivalsBody.innerHTML = '<tr><td colspan="7" class="analytics-empty">No player pairs meet this filter.</td></tr>';
+    } else {
+        const rivalsFrag = document.createDocumentFragment();
+        fiercestRivals.forEach((r, idx) => {
+            const row = document.createElement('tr');
+            row.style.cursor = 'pointer';
+            const leaderName = r.leader.replace(/_/g, ' ');
+            const oppName = r.opponent.replace(/_/g, ' ');
+            const recordStr = ru ? `${r.leaderWins}В–${r.opponentWins}П` : `${r.leaderWins}W–${r.opponentWins}L`;
+            row.title = ru
+                ? `${leaderName} против ${oppName}: ${r.leaderWinPct.toFixed(1)}% против ожидаемых ${r.expectedWinPct.toFixed(1)}% (разница ${fmtSigned(r.rawLift)}, с учётом ${r.games} игр: ${fmtSigned(r.weightedLift)})`
+                : `${leaderName} vs ${oppName}: ${r.leaderWinPct.toFixed(1)}% vs ${r.expectedWinPct.toFixed(1)}% expected from individual win rates (raw ${fmtSigned(r.rawLift)}, weighted over ${r.games} games: ${fmtSigned(r.weightedLift)})`;
+            row.innerHTML = `
+                <td>${idx + 1}</td>
+                <td><strong>${escapeHtml(leaderName)}</strong> <span class="matchup-count">vs</span> ${escapeHtml(oppName)}</td>
+                <td data-i18n-skip>${recordStr}</td>
+                <td class="evil-text"><strong>${r.leaderWinPct.toFixed(1)}%</strong></td>
+                <td class="evil-text" data-i18n-skip><strong>${fmtSigned(r.weightedLift)}</strong> <span class="matchup-count">(${baseLabel} ${r.expectedWinPct.toFixed(1)}%)</span></td>
+                <td>${r.games}</td>
+                <td><button type="button" class="h2h-jump-link" data-i18n-skip>${h2hBtnLabel}</button></td>
+            `;
+            row.addEventListener('click', () => openHeadToHead(r.leader, r.opponent));
+            rivalsFrag.appendChild(row);
+        });
+        rivalsBody.appendChild(rivalsFrag);
+    }
+}
+
+// ==========================================
+// META TRENDS TAB
+// ==========================================
+
+function formatMonthLabel(monthKey, ru) {
+    const [year, month] = monthKey.split('-').map(Number);
+    if (!year || !month) return monthKey;
+    const d = new Date(Date.UTC(year, month - 1, 1));
+    return d.toLocaleDateString(ru ? 'ru-RU' : 'en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+}
+
+function updateMetaTrendsTab() {
+    if (!currentAnalytics) return;
+    const windowSize = Number(document.getElementById('trends-window-select')?.value || 10);
+    const trends = computeMetaTrends(currentAnalytics.games, { rollingWindow: windowSize });
+    const ru = getLanguage() === 'ru';
+
+    // Update KPI summary cards
+    const recentGoodEl = document.getElementById('trends-recent-good');
+    const recentLabelEl = document.getElementById('trends-recent-label');
+    const recentDetailEl = document.getElementById('trends-recent-detail');
+    if (recentLabelEl) {
+        recentLabelEl.textContent = ru
+            ? `Добро (последние ${trends.windowSize} игр)`
+            : `Last ${trends.windowSize} Games (Good %)`;
+    }
+    if (recentGoodEl && recentDetailEl) {
+        if (trends.latestRolling) {
+            recentGoodEl.textContent = `${trends.latestRolling.goodWinPct.toFixed(1)}%`;
+            recentDetailEl.textContent = ru
+                ? `Добро ${trends.latestRolling.goodWins} · Зло ${trends.latestRolling.evilWins}`
+                : `Good ${trends.latestRolling.goodWins} · Evil ${trends.latestRolling.evilWins}`;
+        } else {
+            recentGoodEl.textContent = '-';
+            recentDetailEl.textContent = '-';
+        }
+    }
+
+    const avgPlayersEl = document.getElementById('trends-avg-players');
+    const totalGamesEl = document.getElementById('trends-total-games');
+    if (avgPlayersEl) avgPlayersEl.textContent = trends.avgPlayers > 0 ? trends.avgPlayers.toFixed(1) : '-';
+    if (totalGamesEl) {
+        totalGamesEl.textContent = ru
+            ? `Всего игр: ${trends.totalGames}`
+            : `Across ${trends.totalGames} games`;
+    }
+
+    const busiestEl = document.getElementById('trends-busiest-month');
+    const busiestCountEl = document.getElementById('trends-busiest-count');
+    if (busiestEl && busiestCountEl) {
+        if (trends.busiestMonth) {
+            busiestEl.textContent = formatMonthLabel(trends.busiestMonth.monthKey, ru);
+            busiestCountEl.textContent = ru
+                ? `Игр: ${trends.busiestMonth.games}`
+                : `${trends.busiestMonth.games} games`;
+        } else {
+            busiestEl.textContent = '-';
+            busiestCountEl.textContent = '-';
+        }
+    }
+
+    const uniqueScriptsEl = document.getElementById('trends-unique-scripts');
+    const monthsCountEl = document.getElementById('trends-months-count');
+    if (uniqueScriptsEl) uniqueScriptsEl.textContent = String(trends.uniqueScriptsCount);
+    if (monthsCountEl) {
+        monthsCountEl.textContent = ru
+            ? `Месяцев с играми: ${trends.monthly.length}`
+            : `${trends.monthly.length} active months`;
+    }
+
+    const rollingTitleEl = document.getElementById('trends-rolling-title');
+    if (rollingTitleEl) {
+        rollingTitleEl.textContent = ru
+            ? `Скользящий винрейт добра (окно ${trends.windowSize} игр)`
+            : `Rolling Good Win % (${trends.windowSize}-Game Window)`;
+    }
+
+    // Monthly Breakdown Table
+    const tbody = document.getElementById('trends-monthly-body');
+    if (tbody) {
+        tbody.innerHTML = '';
+        if (!trends.monthly.length) {
+            tbody.innerHTML = '<tr><td colspan="6" class="analytics-empty">No dated games in this selection.</td></tr>';
+        } else {
+            const gamesById = new Map(currentAnalytics.games.map(g => [g.game_id, g]));
+            const frag = document.createDocumentFragment();
+            for (const m of [...trends.monthly].reverse()) {
+                const row = document.createElement('tr');
+                row.style.cursor = 'pointer';
+                const monthLabel = formatMonthLabel(m.monthKey, ru);
+                const topLabel = m.topScript
+                    ? `${escapeHtml(m.topScript)} <span class="matchup-count">(${m.topScriptGames})</span>`
+                    : '-';
+                row.innerHTML = `
+                    <td><strong>${escapeHtml(monthLabel)}</strong></td>
+                    <td>${m.games}</td>
+                    <td class="good-text">${m.goodWinPct.toFixed(1)}% <span class="matchup-count">(${m.goodWins})</span></td>
+                    <td class="evil-text">${m.evilWinPct.toFixed(1)}% <span class="matchup-count">(${m.evilWins})</span></td>
+                    <td>${m.avgPlayers > 0 ? m.avgPlayers.toFixed(1) : '-'}</td>
+                    <td>${topLabel}</td>
+                `;
+                row.addEventListener('click', () => {
+                    const matched = m.gameIds.map(id => gamesById.get(id)).filter(Boolean);
+                    showGameHistory(monthLabel, `${matched.length} games`, matched);
+                });
+                frag.appendChild(row);
+            }
+            tbody.appendChild(frag);
+        }
+    }
+
+    // Render Charts lazily via ensureChartJs()
+    renderMetaTrendsCharts(trends, ru);
+}
+
+async function renderMetaTrendsCharts(trends, ru) {
+    const rollingCanvas = document.getElementById('trends-rolling-chart');
+    const monthlyCanvas = document.getElementById('trends-monthly-chart');
+    if (!rollingCanvas || !monthlyCanvas) return;
+
+    if (trendsRollingChart) {
+        trendsRollingChart.destroy();
+        trendsRollingChart = null;
+    }
+    if (trendsMonthlyChart) {
+        trendsMonthlyChart.destroy();
+        trendsMonthlyChart = null;
+    }
+
+    let ChartCtor;
+    try {
+        ChartCtor = await ensureChartJs();
+    } catch (error) {
+        console.warn('Could not load Chart.js:', error);
+        return;
+    }
+
+    if (activeTab !== 'meta-trends') return;
+
+    const rollingLabels = trends.rollingSeries.map(pt => `#${pt.gameId}`);
+    const rollingGoodData = trends.rollingSeries.map(pt => Number(pt.goodWinPct.toFixed(1)));
+
+    trendsRollingChart = new ChartCtor(rollingCanvas, {
+        type: 'line',
+        data: {
+            labels: rollingLabels,
+            datasets: [
+                {
+                    label: 'Good Win %',
+                    data: rollingGoodData,
+                    borderColor: '#4ade80',
+                    backgroundColor: 'rgba(74, 222, 128, 0.12)',
+                    fill: true,
+                    tension: 0.22,
+                    pointRadius: rollingLabels.length > 50 ? 1.5 : 3,
+                    borderWidth: 2,
+                },
+                {
+                    label: '50% Balance Line',
+                    data: rollingLabels.map(() => 50),
+                    borderColor: 'rgba(167, 139, 250, 0.65)',
+                    borderDash: [5, 5],
+                    borderWidth: 1.5,
+                    pointRadius: 0,
+                    fill: false,
+                },
+            ],
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            scales: {
+                y: {
+                    min: 0,
+                    max: 100,
+                    ticks: { color: '#a0a0a0', callback: v => `${v}%` },
+                    grid: { color: 'rgba(255, 255, 255, 0.06)' },
+                },
+                x: {
+                    ticks: { color: '#a0a0a0', maxTicksLimit: 12 },
+                    grid: { color: 'rgba(255, 255, 255, 0.04)' },
+                },
+            },
+            plugins: {
+                legend: { labels: { color: '#eaeaea' } },
+                tooltip: {
+                    backgroundColor: '#1a1a2e',
+                    titleColor: '#eaeaea',
+                    bodyColor: '#cbd5e1',
+                    borderColor: '#2d3748',
+                    borderWidth: 1,
+                    callbacks: {
+                        afterBody(items) {
+                            const idx = items?.[0]?.dataIndex;
+                            const pt = trends.rollingSeries[idx];
+                            if (!pt) return '';
+                            return ru
+                                ? `Сценарий: ${pt.script} · Окно: Д ${pt.goodWins} / З ${pt.evilWins}`
+                                : `Script: ${pt.script} · Window: G ${pt.goodWins} / E ${pt.evilWins}`;
+                        },
+                    },
+                },
+            },
+        },
+    });
+    localizeChart(trendsRollingChart);
+
+    const monthLabels = trends.monthly.map(m => formatMonthLabel(m.monthKey, ru));
+    trendsMonthlyChart = new ChartCtor(monthlyCanvas, {
+        type: 'bar',
+        data: {
+            labels: monthLabels,
+            datasets: [
+                {
+                    type: 'bar',
+                    label: 'Good Wins',
+                    data: trends.monthly.map(m => m.goodWins),
+                    backgroundColor: 'rgba(74, 222, 128, 0.72)',
+                    stack: 'games',
+                    yAxisID: 'y',
+                },
+                {
+                    type: 'bar',
+                    label: 'Evil Wins',
+                    data: trends.monthly.map(m => m.evilWins),
+                    backgroundColor: 'rgba(248, 113, 113, 0.72)',
+                    stack: 'games',
+                    yAxisID: 'y',
+                },
+                {
+                    type: 'line',
+                    label: 'Avg Players',
+                    data: trends.monthly.map(m => Number(m.avgPlayers.toFixed(1))),
+                    borderColor: '#60a5fa',
+                    backgroundColor: '#60a5fa',
+                    yAxisID: 'y1',
+                    tension: 0.2,
+                    pointRadius: 3,
+                    borderWidth: 2,
+                },
+            ],
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            scales: {
+                x: {
+                    stacked: true,
+                    ticks: { color: '#a0a0a0' },
+                    grid: { color: 'rgba(255, 255, 255, 0.04)' },
+                },
+                y: {
+                    stacked: true,
+                    beginAtZero: true,
+                    position: 'left',
+                    title: { display: true, text: 'Games', color: '#a0a0a0' },
+                    ticks: { color: '#a0a0a0', precision: 0 },
+                    grid: { color: 'rgba(255, 255, 255, 0.06)' },
+                },
+                y1: {
+                    beginAtZero: false,
+                    position: 'right',
+                    title: { display: true, text: 'Avg Players', color: '#60a5fa' },
+                    ticks: { color: '#60a5fa' },
+                    grid: { drawOnChartArea: false },
+                },
+            },
+            plugins: {
+                legend: { labels: { color: '#eaeaea' } },
+                tooltip: {
+                    backgroundColor: '#1a1a2e',
+                    titleColor: '#eaeaea',
+                    bodyColor: '#cbd5e1',
+                    borderColor: '#2d3748',
+                    borderWidth: 1,
+                },
+            },
+        },
+    });
+    localizeChart(trendsMonthlyChart);
 }
 
 // ==========================================
@@ -893,7 +1378,8 @@ function showGameHistory(title, badge, games) {
         row.innerHTML = '<td colspan="5" style="text-align:center; opacity:0.5;">No games found</td>';
         gamesBody.appendChild(row);
     } else {
-        for (const g of games.sort((a, b) => b.game_id - a.game_id)) {
+        const frag = document.createDocumentFragment();
+        for (const g of [...games].sort((a, b) => b.game_id - a.game_id)) {
             const row = document.createElement('tr');
             row.style.cursor = 'pointer';
             const modTags = [];
@@ -909,8 +1395,9 @@ function showGameHistory(title, badge, games) {
                 <td>${escapeHtml(modTags.length > 0 ? modTags.join(', ') : '-')}</td>
             `;
             row.addEventListener('click', () => showGameDetail(g));
-            gamesBody.appendChild(row);
+            frag.appendChild(row);
         }
+        gamesBody.appendChild(frag);
     }
 
     modal.classList.add('active');
@@ -968,7 +1455,7 @@ function showGameDetail(game) {
 
     const oddsEl = document.getElementById('game-detail-odds');
     if (oddsEl) {
-        const odds = currentGameOdds.get(game.game_id);
+        const odds = ensureGameOdds().get(game.game_id);
         if (odds && odds.hasOdds) {
             const ru = getLanguage() === 'ru';
             const gPct = Math.round(odds.goodExpectedPct);
@@ -1251,8 +1738,9 @@ function updateStorytellersTab() {
     tbody.innerHTML = '';
 
     const rawStats = currentAnalytics.getStorytellerStats();
+    const breakdowns = ensureStorytellerBreakdowns();
     const stats = rawStats.map(s => {
-        const breakdown = currentStorytellerBreakdowns[s.name] || { avgPlayers: 0, topScript: null, topScriptGames: 0 };
+        const breakdown = breakdowns[s.name] || { avgPlayers: 0, topScript: null, topScriptGames: 0 };
         return {
             ...s,
             avg_players: breakdown.avgPlayers,
@@ -1282,6 +1770,7 @@ function updateStorytellersTab() {
         return aVal > bVal ? -1 : aVal < bVal ? 1 : 0;
     });
 
+    const frag = document.createDocumentFragment();
     for (const s of stats) {
         const row = document.createElement('tr');
         row.style.cursor = 'pointer';
@@ -1298,8 +1787,9 @@ function updateStorytellersTab() {
             <td>${s.balance.toFixed(1)}</td>
         `;
         row.addEventListener('click', () => showStorytellerDetail(s.name));
-        tbody.appendChild(row);
+        frag.appendChild(row);
     }
+    tbody.appendChild(frag);
 }
 
 /**
@@ -1311,7 +1801,7 @@ function showStorytellerDetail(storytellerName) {
 
     const stats = currentAnalytics.getStorytellerStats().find(s => s.name === storytellerName);
     if (!stats) return;
-    const breakdown = currentStorytellerBreakdowns[storytellerName] || { avgPlayers: 0, scripts: [], sizes: [] };
+    const breakdown = ensureStorytellerBreakdowns()[storytellerName] || { avgPlayers: 0, scripts: [], sizes: [] };
 
     document.getElementById('st-detail-name').textContent = storytellerName.replace(/_/g, ' ');
     document.getElementById('st-detail-badge').textContent = 'Storyteller';
@@ -1415,7 +1905,7 @@ function closeStorytellerDetail() {
 /**
  * Render the ST Good Win % over time chart.
  */
-function renderStorytellerChart(history) {
+async function renderStorytellerChart(history) {
     const canvas = document.getElementById('st-winrate-chart');
     if (!canvas) return;
 
@@ -1424,10 +1914,21 @@ function renderStorytellerChart(history) {
         stWinRateChart = null;
     }
 
+    let ChartCtor;
+    try {
+        ChartCtor = await ensureChartJs();
+    } catch (error) {
+        console.warn('Could not load Chart.js:', error);
+        return;
+    }
+
+    const modal = document.getElementById('storyteller-detail-modal');
+    if (modal && !modal.classList.contains('active')) return;
+
     const labels = history.map(h => `#${h.game_id}`);
     const data = history.map(h => h.good_win_pct);
 
-    stWinRateChart = new Chart(canvas, {
+    stWinRateChart = new ChartCtor(canvas, {
         type: 'line',
         data: {
             labels,

@@ -4,7 +4,7 @@
  */
 
 import SITE_CONFIG from './site-config.js?v=2026-12-13';
-import { getCharacterRoleType } from './config.js?v=monsta-2026-11-16';
+import { getCharacterRoleType } from './config.js?v=2026-12-18';
 import { experiencedPlayers } from './playerStatus.mjs';
 
 // Constants (from site-config.js)
@@ -239,7 +239,7 @@ function getTrackedGamesBeforeEachGame(gameLog) {
     return gamesBefore;
 }
 
-function replayGames(gameLog, trackingHistory = gameLog) {
+export function replayGames(gameLog, trackingHistory = gameLog) {
     const players = {};
     const gameOdds = new Map();
 

@@ -8,8 +8,22 @@
     <!-- Styles -->
     <link rel="stylesheet" href="css/styles.css?v=2026-12-08">
     <link rel="stylesheet" href="css/analytics.css?v=2026-12-08">
-    <link rel="stylesheet" href="css/players.css?v=2026-12-08">
+    <link rel="stylesheet" href="css/players.css?v=2026-12-18">
     <link rel="stylesheet" href="css/i18n.css?v=2026-12-08">
+
+    <!-- Preconnect & modulepreload for faster GitHub Pages loads -->
+    <link rel="dns-prefetch" href="https://ptgbxknmdfixscqrikxk.supabase.co">
+    <link rel="preconnect" href="https://ptgbxknmdfixscqrikxk.supabase.co" crossorigin>
+    <link rel="dns-prefetch" href="https://release.botc.app">
+    <link rel="preconnect" href="https://release.botc.app" crossorigin>
+    <link rel="modulepreload" href="js/playersApp.js?v=2026-12-18">
+    <link rel="modulepreload" href="js/supabase.js?v=2026-12-18">
+    <link rel="modulepreload" href="js/site-config.js?v=2026-12-13">
+    <link rel="modulepreload" href="js/analytics.js?v=2026-12-18">
+    <link rel="modulepreload" href="js/advancedStats.mjs?v=2026-12-18">
+    <link rel="modulepreload" href="js/elo.js?v=2026-12-18">
+    <link rel="modulepreload" href="js/officialCharacters.mjs?v=2026-12-18">
+    <link rel="modulepreload" href="js/i18n.mjs?v=2026-12-18">
 
     <!-- Loading watchdog -->
     <script>
@@ -67,6 +81,7 @@
             <nav class="header-nav">
                 <a href="index.html">Leaderboard</a>
                 <a href="players.html" class="active">Player Stats</a>
+                <a href="hall-of-fame.html">Hall of Fame</a>
                 <a href="analytics.html">Analytics</a>
                 <a href="games.html">Games</a>
             </nav>
@@ -186,6 +201,29 @@
                         <div class="stat-value" id="player-last10-record">-</div>
                         <div class="stat-label">Last 10 Games</div>
                         <div class="form-chips" id="player-last10-chips" data-i18n-skip></div>
+                    </div>
+                </div>
+
+                <!-- Win Rates by Role Type (Townsfolk / Outsiders / Minions / Demons) -->
+                <div class="player-role-types-grid" id="player-role-types-grid" data-i18n-skip></div>
+
+                <!-- Personal Insights Cards -->
+                <div class="player-insights-section">
+                    <div class="connection-header">
+                        <h3>Personal Insights</h3>
+                        <span class="connection-meta">Click any metric to inspect those games</span>
+                    </div>
+                    <div class="player-insights-grid" id="player-insights-grid" data-i18n-skip></div>
+                </div>
+
+                <!-- Personal Rating History Chart (lazy-loaded Chart.js) -->
+                <div class="player-chart-section" id="player-chart-section">
+                    <div class="connection-header">
+                        <h3>Rating Trajectory</h3>
+                        <span class="connection-meta" id="player-chart-meta" data-i18n-skip></span>
+                    </div>
+                    <div class="player-chart-wrap">
+                        <canvas id="player-rating-chart"></canvas>
                     </div>
                 </div>
 
@@ -365,8 +403,8 @@
     </div>
 
     <!-- Application Scripts -->
-    <script type="module" src="js/playersApp.js?v=2026-12-13b"></script>
-    <script type="module" src="js/i18n.mjs?v=2026-12-13b"></script>
-    <script src="js/settings.js?v=2026-12-08"></script>
+    <script type="module" src="js/playersApp.js?v=2026-12-18"></script>
+    <script type="module" src="js/i18n.mjs?v=2026-12-18"></script>
+    <script defer src="js/settings.js?v=2026-12-08"></script>
 </body>
 </html>

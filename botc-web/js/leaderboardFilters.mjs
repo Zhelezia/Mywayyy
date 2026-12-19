@@ -1,4 +1,4 @@
-import {canonicalCharacterName, characterRoleKey} from './roleNames.mjs?v=monsta-2026-11-16';
+import {canonicalCharacterName, characterRoleKey} from './roleNames.mjs?v=2026-12-18';
 
 function storytellerNames(value) {
     return String(value || '')
@@ -68,36 +68,61 @@ export function filterGames(games, filters, categorizeScript, isChaoticScript = 
         script: normalizeSelection(filters.script),
         storyteller: normalizeSelection(filters.storyteller),
         player: normalizeSelection(filters.player),
-        role: normalizeSelection(filters.role),
+        role: normalizeSelection(filters.role, roleKey),
     };
 
-    return games.filter(game => {
-        const gamePlayers = game.players || [];
-        const gameRoles = new Set(gamePlayers.flatMap(gamePlayer => [...rolesForPlayer(gamePlayer)].map(roleKey)));
+    const checkGameType = selections.gameType.active;
+    const checkScript = selections.script.active;
+    const checkStoryteller = selections.storyteller.active;
+    const checkPlayer = selections.player.active;
+    const checkRole = selections.role.active;
+    const checkChaotic = !!filters.excludeChaotic;
 
-        return !(filters.excludeChaotic && isChaoticScript(game.game_mode))
-            && matchesSelection(selections.gameType, [categorizeScript(game.game_mode)])
-            && matchesSelection(selections.script, game.game_mode ? [game.game_mode] : [])
-            && matchesSelection(selections.storyteller, storytellerNames(game.story_teller))
-            && matchesSelection(selections.player, gamePlayers.map(gamePlayer => gamePlayer.name).filter(Boolean))
-            && matchesSelection(selections.role, [...gameRoles], roleKey);
+    if (!checkChaotic && !checkGameType && !checkScript && !checkStoryteller && !checkPlayer && !checkRole) {
+        return games.slice();
+    }
+
+    return games.filter(game => {
+        if (checkChaotic && isChaoticScript(game.game_mode)) return false;
+        if (checkGameType && !matchesSelection(selections.gameType, [categorizeScript(game.game_mode)])) return false;
+        if (checkScript && !matchesSelection(selections.script, game.game_mode ? [game.game_mode] : [])) return false;
+        if (checkStoryteller && !matchesSelection(selections.storyteller, storytellerNames(game.story_teller))) return false;
+
+        if (checkPlayer || checkRole) {
+            const gamePlayers = game.players || [];
+            if (checkPlayer && !matchesSelection(selections.player, gamePlayers.map(gamePlayer => gamePlayer.name).filter(Boolean))) {
+                return false;
+            }
+            if (checkRole) {
+                const gameRoles = new Set();
+                for (const gamePlayer of gamePlayers) {
+                    for (const r of rolesForPlayer(gamePlayer)) gameRoles.add(roleKey(r));
+                }
+                if (!matchesSelection(selections.role, gameRoles)) return false;
+            }
+        }
+        return true;
     });
 }
 
-function normalizeSelection(selection) {
-    if (Array.isArray(selection)) return { include: selection, exclude: [], match: 'any' };
+function normalizeSelection(selection, normalize = value => value) {
+    const rawInclude = Array.isArray(selection) ? selection : (Array.isArray(selection?.include) ? selection.include : []);
+    const rawExclude = Array.isArray(selection) ? [] : (Array.isArray(selection?.exclude) ? selection.exclude : []);
+    const include = rawInclude.map(normalize);
+    const exclude = rawExclude.map(normalize);
     return {
-        include: Array.isArray(selection?.include) ? selection.include : [],
-        exclude: Array.isArray(selection?.exclude) ? selection.exclude : [],
+        include,
+        exclude,
         match: selection?.match === 'all' ? 'all' : 'any',
+        active: include.length > 0 || exclude.length > 0,
     };
 }
 
-function matchesSelection(selection, gameValues, normalize = value => value) {
-    const available = new Set(gameValues.map(normalize));
-    if (selection.exclude.some(value => available.has(normalize(value)))) return false;
+function matchesSelection(selection, gameValues) {
+    const available = gameValues instanceof Set ? gameValues : new Set(gameValues);
+    if (selection.exclude.some(value => available.has(value))) return false;
     if (!selection.include.length) return true;
     return selection.match === 'all'
-        ? selection.include.every(value => available.has(normalize(value)))
-        : selection.include.some(value => available.has(normalize(value)));
+        ? selection.include.every(value => available.has(value))
+        : selection.include.some(value => available.has(value));
 }

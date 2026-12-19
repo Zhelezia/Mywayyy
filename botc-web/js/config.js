@@ -4,7 +4,7 @@
  */
 
 import { homebrewRoleTypes } from './homebrewRoleTypes.mjs?v=monsta-2026-11-16';
-import { canonicalCharacterName } from './roleNames.mjs?v=monsta-2026-11-16';
+import { canonicalCharacterName } from './roleNames.mjs?v=2026-12-18';
 
 // Scripts considered part of the normal rotation
 // All other scripts are considered Teensyville (small-player scripts)
@@ -287,33 +287,33 @@ export function normalizeCharacterName(name) {
     return canonicalCharacterName(name).replace(/ /g, "_").toLowerCase().trim();
 }
 
+const roleTypeCache = new Map();
+
 /**
  * Get the role type for a character.
  * Returns: "Townsfolk", "Outsiders", "Minions", "Demons", or "Travellers"
  */
 export function getCharacterRoleType(characterName) {
-    const normalized = normalizeCharacterName(characterName);
+    const raw = String(characterName || '');
+    const cached = roleTypeCache.get(raw);
+    if (cached !== undefined) return cached;
+
+    const normalized = normalizeCharacterName(raw);
+    let result = "Unknown";
 
     // Try exact match first
     if (CHARACTER_ROLE_TYPES[normalized]) {
-        return CHARACTER_ROLE_TYPES[normalized];
-    }
-
-    // Try with hyphen replaced by underscore
-    if (normalized.includes("-")) {
+        result = CHARACTER_ROLE_TYPES[normalized];
+    } else if (normalized.includes("-")) {
+        // Try with hyphen replaced by underscore
         const altNormalized = normalized.replace(/-/g, "_");
-        if (CHARACTER_ROLE_TYPES[altNormalized]) {
-            return CHARACTER_ROLE_TYPES[altNormalized];
-        }
-    }
-
-    // Try with underscore replaced by hyphen
-    if (normalized.includes("_")) {
+        if (CHARACTER_ROLE_TYPES[altNormalized]) result = CHARACTER_ROLE_TYPES[altNormalized];
+    } else if (normalized.includes("_")) {
+        // Try with underscore replaced by hyphen
         const altNormalized = normalized.replace(/_/g, "-");
-        if (CHARACTER_ROLE_TYPES[altNormalized]) {
-            return CHARACTER_ROLE_TYPES[altNormalized];
-        }
+        if (CHARACTER_ROLE_TYPES[altNormalized]) result = CHARACTER_ROLE_TYPES[altNormalized];
     }
 
-    return "Unknown";
+    roleTypeCache.set(raw, result);
+    return result;
 }

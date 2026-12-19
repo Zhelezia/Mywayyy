@@ -1005,6 +1005,41 @@
     font-size: 0.85rem;
 }
 
+.pairs-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1.5rem;
+}
+
+.pairs-section h3 {
+    margin: 0 0 0.75rem;
+    color: var(--text-primary);
+}
+
+#best-duos-body tr:hover,
+#fiercest-rivalries-body tr:hover {
+    background: rgba(var(--accent-rgb), 0.1);
+}
+
+.h2h-jump-link {
+    appearance: none;
+    border: 1px solid rgba(96, 165, 250, 0.45);
+    background: rgba(96, 165, 250, 0.12);
+    color: var(--accent-blue);
+    padding: 0.25rem 0.6rem;
+    border-radius: 5px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.h2h-jump-link:hover {
+    background: rgba(96, 165, 250, 0.25);
+    border-color: var(--accent-blue);
+}
+
 @media (max-width: 768px) {
     .st-detail-summary {
         grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1014,3 +1049,238 @@
         grid-template-columns: 1fr;
     }
 }
+
+/* ==========================================
+   HALL OF FAME TAB
+   ========================================== */
+
+.hof-controls-row {
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+}
+
+.hof-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+    gap: 1rem;
+}
+
+.hof-card {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-top: 3px solid rgba(96, 165, 250, 0.6);
+    border-radius: var(--border-radius);
+    padding: 1rem 1.1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.8rem;
+}
+
+.hof-card.hof-cat-good {
+    border-top-color: rgba(74, 222, 128, 0.7);
+}
+
+.hof-card.hof-cat-evil {
+    border-top-color: rgba(248, 113, 113, 0.75);
+}
+
+.hof-card.hof-cat-upset,
+.hof-card.hof-cat-collection {
+    border-top-color: rgba(251, 191, 36, 0.75);
+}
+
+.hof-card.hof-cat-streak {
+    border-top-color: rgba(251, 146, 60, 0.75);
+}
+
+.hof-card-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.65rem;
+}
+
+.hof-icon {
+    font-size: 1.45rem;
+    line-height: 1.1;
+    flex-shrink: 0;
+}
+
+.hof-titles h3 {
+    margin: 0;
+    font-size: 0.98rem;
+    color: var(--text-primary);
+}
+
+.hof-titles p {
+    margin: 2px 0 0;
+    font-size: 0.78rem;
+    color: var(--text-secondary);
+    line-height: 1.35;
+}
+
+.hof-winner {
+    background: var(--bg-primary);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 7px;
+    padding: 0.75rem 0.85rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+}
+
+.hof-winner-name {
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    text-decoration: none;
+}
+
+.hof-winner-name:hover {
+    color: var(--accent-blue);
+    text-decoration: underline;
+}
+
+.hof-winner-metric {
+    font-size: 1.5rem;
+    font-weight: 800;
+    line-height: 1.15;
+    font-variant-numeric: tabular-nums;
+    color: var(--accent-blue);
+}
+
+.hof-winner-metric.good-text {
+    color: var(--accent-good);
+}
+
+.hof-winner-metric.evil-text {
+    color: var(--accent-evil);
+}
+
+.hof-winner-metric.upset-odds-cell {
+    color: var(--accent-yellow);
+}
+
+.hof-winner-detail {
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+}
+
+.hof-clickable-detail {
+    cursor: pointer;
+    text-decoration: underline dotted rgba(160, 160, 160, 0.55);
+    text-underline-offset: 2px;
+}
+
+.hof-clickable-detail:hover {
+    color: var(--accent-blue);
+}
+
+.hof-runners {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+
+.hof-runners li {
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.84rem;
+    padding-top: 0.3rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.hof-rank {
+    color: var(--text-muted);
+    font-weight: 700;
+    font-size: 0.78rem;
+}
+
+.hof-runner-name {
+    color: var(--text-primary);
+    text-decoration: none;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.hof-runner-name:hover {
+    color: var(--accent-blue);
+    text-decoration: underline;
+}
+
+.hof-runner-value {
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-secondary);
+}
+
+/* ==========================================
+   META TRENDS TAB
+   ========================================== */
+
+.trends-summary-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+}
+
+.trends-charts-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.25rem;
+    margin-bottom: 1.75rem;
+}
+
+.trends-chart-card {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--border-radius);
+    padding: 1rem 1.15rem;
+}
+
+.trends-chart-card h3 {
+    margin: 0 0 0.75rem;
+    font-size: 1rem;
+    color: var(--text-primary);
+}
+
+.trends-chart-wrap {
+    position: relative;
+    height: 290px;
+    width: 100%;
+}
+
+.trends-table-heading {
+    margin: 0 0 0.75rem;
+    color: var(--text-primary);
+}
+
+#trends-monthly-body tr:hover {
+    background: rgba(var(--accent-rgb), 0.1);
+}
+
+@media (max-width: 960px) {
+    .trends-summary-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .trends-charts-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 560px) {
+    .trends-summary-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+

@@ -2,14 +2,14 @@
  * Blood on the Clocktower Stats - Main Application
  */
 
-import { recalcAll, getLeaderboard, pctToStr, getRatingDelta } from './elo.js?v=2026-12-13b';
-import { fetchGames, fetchScripts, isDemoMode } from './supabase.js?v=2026-12-13';
-import { initGameEntry, updatePlayerNames } from './gameEntry.js?v=2026-12-13b';
-import { categorizeScript, setScriptCategories } from './config.js?v=monsta-2026-11-16';
-import { filterGames, getFilterOptions } from './leaderboardFilters.mjs?v=chaotic-2026-12-02';
+import { recalcAll, getLeaderboard, pctToStr, getRatingDelta } from './elo.js?v=2026-12-18';
+import { fetchGames, fetchScripts, isDemoMode, isNavigationAbort } from './supabase.js?v=2026-12-18';
+import { categorizeScript, setScriptCategories } from './config.js?v=2026-12-18';
+import { filterGames, getFilterOptions } from './leaderboardFilters.mjs?v=2026-12-18';
 import { isChaoticScript, getChaoticScriptNames } from './scriptTraits.mjs?v=chaotic-names-2026-12-03';
 import SITE_CONFIG from './site-config.js?v=2026-12-13';
-import { localizeChart, getLanguage } from './i18n.mjs?v=2026-12-13b';
+import { localizeChart, getLanguage } from './i18n.mjs?v=2026-12-18';
+import { ensureChartJs } from './chartLoader.mjs?v=2026-12-18';
 
 function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -17,10 +17,73 @@ function escapeHtml(value) {
 
 // Global state
 let gameLog = [];
+let currentFilteredGames = [];
+let trackedCountsByPlayer = new Map();
 let scriptsForTraits = [];
 let players = {};
 let leaderboard = [];
 let currentSort = { column: 'rating', ascending: false };
+let gameEntryModule = null;
+let gameEntryPromise = null;
+
+function getUniquePlayerNames() {
+    const names = new Set();
+    for (const game of gameLog) {
+        for (const p of (game.players || [])) {
+            if (p.name) names.add(p.name);
+        }
+    }
+    return [...names].sort();
+}
+
+function rebuildTrackedCounts() {
+    const counts = new Map();
+    for (const game of gameLog) {
+        const seen = new Set();
+        for (const player of (game.players || [])) {
+            if (player.name && !seen.has(player.name)) {
+                seen.add(player.name);
+                counts.set(player.name, (counts.get(player.name) || 0) + 1);
+            }
+        }
+    }
+    trackedCountsByPlayer = counts;
+}
+
+async function ensureGameEntry() {
+    if (gameEntryModule) return gameEntryModule;
+    if (!gameEntryPromise) {
+        gameEntryPromise = import('./gameEntry.js?v=2026-12-18').then(mod => {
+            gameEntryModule = mod;
+            mod.initGameEntry(refreshData, getUniquePlayerNames());
+            return mod;
+        }).catch(err => {
+            gameEntryPromise = null;
+            throw err;
+        });
+    }
+    return gameEntryPromise;
+}
+
+function setupLazyGameEntryTriggers() {
+    for (const id of ['add-game-btn', 'edit-game-btn']) {
+        const btn = document.getElementById(id);
+        if (!btn) continue;
+        const onFirstClick = async () => {
+            if (gameEntryModule) return;
+            btn.disabled = true;
+            try {
+                await ensureGameEntry();
+                btn.disabled = false;
+                btn.click();
+            } catch (error) {
+                btn.disabled = false;
+                console.error('Failed to load game entry module:', error);
+            }
+        };
+        btn.addEventListener('click', onFirstClick, { once: true });
+    }
+}
 
 // DOM Elements
 const loadingEl = document.getElementById('loading');
@@ -72,17 +135,18 @@ async function init() {
             document.querySelector('.container').prepend(banner);
         }
 
-        // Fetch scripts first so categorizeScript() knows custom categories
-        try {
-            const scripts = await fetchScripts();
-            setScriptCategories(scripts);
-            scriptsForTraits = scripts;
-        } catch (e) {
-            console.warn('Could not load scripts for categorization:', e);
-        }
-
-        // Fetch game data
-        gameLog = await fetchGames();
+        // Fetch scripts and game data in parallel
+        const [scripts, games] = await Promise.all([
+            fetchScripts().catch(e => {
+                console.warn('Could not load scripts for categorization:', e);
+                return [];
+            }),
+            fetchGames(),
+        ]);
+        setScriptCategories(scripts);
+        scriptsForTraits = scripts;
+        gameLog = games;
+        rebuildTrackedCounts();
         populateLeaderboardFilters();
 
         // Calculate ELO ratings based on current filter
@@ -94,15 +158,13 @@ async function init() {
         // Render the leaderboard
         renderLeaderboard();
 
-        // Set up event listeners
+        // Set up event listeners and lazy game-entry triggers
         setupEventListeners();
-
-        // Initialize game entry module with refresh callback and player names from Supabase
-        const playerNames = [...new Set(gameLog.flatMap(g => g.players.map(p => p.name)))].sort();
-        initGameEntry(refreshData, playerNames);
+        setupLazyGameEntryTriggers();
 
         showContent();
     } catch (error) {
+        if (isNavigationAbort(error)) return;
         console.error('Failed to initialize:', error);
         showError(error.message);
     }
@@ -162,17 +224,22 @@ function showContent() {
  */
 async function refreshData() {
     try {
-        // Refetch scripts (in case new ones were added) and games
-        try {
-            const scripts = await fetchScripts();
+        // Force-refetch scripts and games in parallel after mutations
+        const [scripts, games] = await Promise.all([
+            fetchScripts({ force: true }).catch(e => {
+                console.warn('Could not refresh scripts:', e);
+                return null;
+            }),
+            fetchGames({ force: true }),
+        ]);
+
+        if (scripts !== null) {
             setScriptCategories(scripts);
             scriptsForTraits = scripts;
-        } catch (e) {
-            console.warn('Could not refresh scripts:', e);
         }
 
-        // Refetch games
-        gameLog = await fetchGames();
+        gameLog = games;
+        rebuildTrackedCounts();
         populateLeaderboardFilters();
 
         // Recalculate ELO ratings based on current filter
@@ -182,9 +249,10 @@ async function refreshData() {
         updateStatsSummary();
         renderLeaderboard();
 
-        // Update autocomplete with any new player names from Supabase
-        const updatedNames = [...new Set(gameLog.flatMap(g => g.players.map(p => p.name)))].sort();
-        updatePlayerNames(updatedNames);
+        // Update autocomplete with any new player names if game entry is loaded
+        if (gameEntryModule) {
+            gameEntryModule.updatePlayerNames(getUniquePlayerNames());
+        }
     } catch (error) {
         console.error('Failed to refresh data:', error);
     }
@@ -252,7 +320,8 @@ function setFilterOptions(filterEl, options) {
 
     const previousStates = new Map([...optionsEl.querySelectorAll('[data-filter-value]')]
         .map(option => [option.dataset.filterValue, option.dataset.manualFilterState || option.dataset.filterState]));
-    optionsEl.replaceChildren();
+    const isScriptFilter = filterEl.id === 'script-filter';
+    const frag = document.createDocumentFragment();
     options.forEach(option => {
         const button = document.createElement('button');
         button.type = 'button';
@@ -269,13 +338,14 @@ function setFilterOptions(filterEl, options) {
         name.textContent = option.label;
 
         button.append(mark, name);
-        optionsEl.appendChild(button);
-        setFilterOptionState(button, previousStates.get(option.value) || 'neutral');
+        setFilterOptionState(button, previousStates.get(option.value) || 'neutral', isScriptFilter);
+        frag.appendChild(button);
     });
+    optionsEl.replaceChildren(frag);
     applyFilterSearch(filterEl);
 }
 
-function setFilterOptionState(optionEl, state) {
+function setFilterOptionState(optionEl, state, isScriptFilter = null) {
     const states = {
         neutral: { mark: '', label: 'Any', next: 'include' },
         include: { mark: '✓', label: 'Included', next: 'exclude' },
@@ -283,7 +353,8 @@ function setFilterOptionState(optionEl, state) {
     };
     const manualState = states[state] ? state : 'neutral';
     optionEl.dataset.manualFilterState = manualState;
-    const autoExcluded = optionEl.closest('#script-filter')
+    const inScriptFilter = isScriptFilter !== null ? isScriptFilter : !!optionEl.closest('#script-filter');
+    const autoExcluded = inScriptFilter
         && !!excludeChaoticEl?.checked
         && isChaoticScript(optionEl.dataset.filterValue, scriptsForTraits);
     const effectiveState = autoExcluded ? 'exclude' : manualState;
@@ -342,21 +413,14 @@ function updateFilterSummaries() {
 
 function updateFilterResultCount() {
     if (!filterResultCountEl) return;
-    const filteredGames = getFilteredGames();
     const visiblePlayers = getVisibleLeaderboard().length;
     const playerLabel = visiblePlayers === 1 ? 'player ranked' : 'players ranked';
-    filterResultCountEl.textContent = `Showing ${filteredGames.length} of ${gameLog.length} games · ${visiblePlayers} ${playerLabel}`;
+    filterResultCountEl.textContent = `Showing ${currentFilteredGames.length} of ${gameLog.length} games · ${visiblePlayers} ${playerLabel}`;
 }
 
 function getVisibleLeaderboard() {
-    const trackedCounts = new Map();
-    for (const game of gameLog) {
-        for (const name of new Set((game.players || []).map(player => player.name).filter(Boolean))) {
-            trackedCounts.set(name, (trackedCounts.get(name) || 0) + 1);
-        }
-    }
     const visible = leaderboard.filter(player => {
-        const trackedGames = trackedCounts.get(player.name) || 0;
+        const trackedGames = trackedCountsByPlayer.get(player.name) || 0;
         return trackedGames >= 5 && (!hideUnder20GamesEl?.checked || trackedGames >= 20);
     });
     const ratingOrder = [...visible].sort((a, b) => b.rating - a.rating);
@@ -368,8 +432,8 @@ function getVisibleLeaderboard() {
  * Recalculate ELO and leaderboard based on current game type filter.
  */
 function recalcForFilter() {
-    const filteredGames = getFilteredGames();
-    players = recalcAll(filteredGames, gameLog);
+    currentFilteredGames = getFilteredGames();
+    players = recalcAll(currentFilteredGames, gameLog);
     leaderboard = getLeaderboard(players, 1);
     updateFilterSummaries();
     updateFilterResultCount();
@@ -379,7 +443,7 @@ function recalcForFilter() {
  * Update the stats summary cards
  */
 function updateStatsSummary() {
-    const filteredGames = getFilteredGames();
+    const filteredGames = currentFilteredGames;
     const totalGames = filteredGames.length;
     const noGamesMsg = document.getElementById('no-games-msg');
 
@@ -531,8 +595,9 @@ function renderLeaderboard() {
         tableBodyEl.appendChild(row);
     }
 
-    // Add rows
-    sortedLeaderboard.forEach((player, index) => {
+    // Add rows in a single DOM insertion
+    const frag = document.createDocumentFragment();
+    sortedLeaderboard.forEach((player) => {
         const delta = getRatingDelta(player, start, end);
         const deltaStr = delta !== null ? (delta >= 0 ? `+${delta.toFixed(1)}` : delta.toFixed(1)) : '-';
         const deltaClass = delta !== null ? (delta > 0 ? 'delta-positive' : delta < 0 ? 'delta-negative' : '') : '';
@@ -586,8 +651,9 @@ function renderLeaderboard() {
         `;
 
         row.addEventListener('click', () => showPlayerModal(player));
-        tableBodyEl.appendChild(row);
+        frag.appendChild(row);
     });
+    tableBodyEl.appendChild(frag);
 
     // Update column headers for sort indicators
     updateSortIndicators();
@@ -620,6 +686,23 @@ function setupEventListeners() {
     window.addEventListener('botc:languagechange', updateNewcomerFilterNote);
     excludeChaoticEl?.addEventListener('change', updateChaoticFilterNote);
     window.addEventListener('botc:languagechange', () => leaderboardFilterEls.forEach(applyFilterSearch));
+    window.addEventListener('botc:data-refreshed', (event) => {
+        const detail = event.detail || {};
+        if (detail.key === 'scripts' && Array.isArray(detail.data)) {
+            setScriptCategories(detail.data);
+            scriptsForTraits = detail.data;
+        } else if (detail.key === 'games' && Array.isArray(detail.data)) {
+            gameLog = detail.data;
+            rebuildTrackedCounts();
+            if (gameEntryModule) gameEntryModule.updatePlayerNames(getUniquePlayerNames());
+        } else {
+            return;
+        }
+        populateLeaderboardFilters();
+        recalcForFilter();
+        updateStatsSummary();
+        renderLeaderboard();
+    });
     // Game range input
     gameRangeInput.addEventListener('input', () => {
         renderLeaderboard();
@@ -780,11 +863,22 @@ function closePlayerModal() {
 /**
  * Render rating history chart
  */
-function renderRatingChart(player, container) {
+async function renderRatingChart(player, container) {
     // Destroy existing chart if any
     if (container.chart) {
         container.chart.destroy();
     }
+
+    let ChartCtor;
+    try {
+        ChartCtor = await ensureChartJs();
+    } catch (error) {
+        console.warn('Could not load Chart.js:', error);
+        return;
+    }
+
+    const modal = document.querySelector('.modal-overlay');
+    if (modal && !modal.classList.contains('active')) return;
 
     const history = (player.splitRatingHistory && player.splitRatingHistory.length)
         ? player.splitRatingHistory
@@ -799,7 +893,7 @@ function renderRatingChart(player, container) {
 
     const ctx = container.getContext('2d');
 
-    container.chart = new Chart(ctx, {
+    container.chart = new ChartCtor(ctx, {
         type: 'line',
         data: {
             labels: gameNumbers,

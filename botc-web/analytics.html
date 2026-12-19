@@ -7,12 +7,21 @@
     <meta name="description" content="Analytics dashboard for Blood on the Clocktower games">
     <!-- Styles -->
     <link rel="stylesheet" href="css/styles.css?v=2026-12-08">
-    <link rel="stylesheet" href="css/analytics.css?v=2026-12-08">
+    <link rel="stylesheet" href="css/analytics.css?v=2026-12-18">
     <link rel="stylesheet" href="css/i18n.css?v=2026-12-08">
     <link rel="stylesheet" href="css/elo-info.css?v=2026-12-08">
 
-    <!-- Chart.js for graphs -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Preconnect & modulepreload for faster GitHub Pages loads -->
+    <link rel="dns-prefetch" href="https://ptgbxknmdfixscqrikxk.supabase.co">
+    <link rel="preconnect" href="https://ptgbxknmdfixscqrikxk.supabase.co" crossorigin>
+    <link rel="modulepreload" href="js/analyticsApp.js?v=2026-12-18">
+    <link rel="modulepreload" href="js/supabase.js?v=2026-12-18">
+    <link rel="modulepreload" href="js/site-config.js?v=2026-12-13">
+    <link rel="modulepreload" href="js/analytics.js?v=2026-12-18">
+    <link rel="modulepreload" href="js/advancedStats.mjs?v=2026-12-18">
+    <link rel="modulepreload" href="js/elo.js?v=2026-12-18">
+    <link rel="modulepreload" href="js/config.js?v=2026-12-18">
+    <link rel="modulepreload" href="js/i18n.mjs?v=2026-12-18">
 
     <!-- Loading watchdog: catches setup errors so the page never spins forever.
          This is a plain (non-module) script so it always runs, even if a module
@@ -79,6 +88,7 @@
             <nav class="header-nav">
                 <a href="index.html">Leaderboard</a>
                 <a href="players.html">Player Stats</a>
+                <a href="hall-of-fame.html">Hall of Fame</a>
                 <a href="analytics.html" class="active">Analytics</a>
                 <a href="games.html">Games</a>
             </nav>
@@ -136,7 +146,9 @@
 
             <!-- Tabs -->
             <div class="analytics-tabs">
-                <button class="tab-btn active" data-tab="scripts">Scripts</button>
+                <button class="tab-btn active" data-tab="pairs">Duos &amp; Rivalries</button>
+                <button class="tab-btn" data-tab="meta-trends">Meta Trends</button>
+                <button class="tab-btn" data-tab="scripts">Scripts</button>
                 <button class="tab-btn" data-tab="characters">Characters</button>
                 <button class="tab-btn" data-tab="role-matchups">Role Matchups</button>
                 <button class="tab-btn" data-tab="upsets">Biggest Upsets</button>
@@ -146,8 +158,129 @@
                 <button class="tab-btn" data-tab="storytellers">Storytellers</button>
             </div>
 
+            <!-- Duos & Rivalries Tab -->
+            <div id="pairs-tab" class="tab-content active">
+                <p id="pairs-note" class="analytics-sub-note" data-i18n-skip>Top teammate duos and rivalries ranked by lift over each pair’s expected win rate (based on their individual Good/Evil win rates), weighted by games played. Click any row to open their full Head-to-Head breakdown.</p>
+                <div class="analytics-min-games-row">
+                    <label class="analytics-min-games-option">
+                        <input type="checkbox" id="hide-pairs-under-5-games" checked>
+                        Hide pairs with fewer than 5 games
+                    </label>
+                </div>
+                <div class="pairs-grid">
+                    <div class="pairs-section">
+                        <h3>Best Duos</h3>
+                        <div class="table-container">
+                            <table class="analytics-table" id="best-duos-table">
+                                <thead>
+                                    <tr>
+                                        <th>#</th>
+                                        <th>Players</th>
+                                        <th>Record</th>
+                                        <th>Win %</th>
+                                        <th>vs Base</th>
+                                        <th>Games</th>
+                                        <th>Head-to-Head</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="best-duos-body"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div class="pairs-section">
+                        <h3>Fiercest Rivalries</h3>
+                        <div class="table-container">
+                            <table class="analytics-table" id="fiercest-rivalries-table">
+                                <thead>
+                                    <tr>
+                                        <th>#</th>
+                                        <th>Outperformer vs Rival</th>
+                                        <th>Record</th>
+                                        <th>Win %</th>
+                                        <th>vs Base</th>
+                                        <th>Games</th>
+                                        <th>Head-to-Head</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="fiercest-rivalries-body"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Meta Trends Tab -->
+            <div id="meta-trends-tab" class="tab-content">
+                <p id="trends-note" class="analytics-sub-note" data-i18n-skip>Track how your group’s Good vs. Evil balance, play frequency, and table sizes evolve over time.</p>
+                <div class="character-filters">
+                    <div class="filter-group">
+                        <label for="trends-window-select">Rolling Window:</label>
+                        <select id="trends-window-select">
+                            <option value="5">5 games</option>
+                            <option value="10" selected>10 games</option>
+                            <option value="20">20 games</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="trends-summary-grid">
+                    <div class="player-stat-card good">
+                        <div class="stat-value" id="trends-recent-good">-</div>
+                        <div class="stat-label" id="trends-recent-label">Recent Good Win %</div>
+                        <div class="stat-detail" id="trends-recent-detail" data-i18n-skip>-</div>
+                    </div>
+                    <div class="player-stat-card">
+                        <div class="stat-value" id="trends-avg-players">-</div>
+                        <div class="stat-label">Avg Table Size</div>
+                        <div class="stat-detail" id="trends-total-games" data-i18n-skip>-</div>
+                    </div>
+                    <div class="player-stat-card">
+                        <div class="stat-value" id="trends-busiest-month" data-i18n-skip>-</div>
+                        <div class="stat-label">Most Active Month</div>
+                        <div class="stat-detail" id="trends-busiest-count" data-i18n-skip>-</div>
+                    </div>
+                    <div class="player-stat-card">
+                        <div class="stat-value" id="trends-unique-scripts">0</div>
+                        <div class="stat-label">Unique Scripts</div>
+                        <div class="stat-detail" id="trends-months-count" data-i18n-skip>-</div>
+                    </div>
+                </div>
+
+                <div class="trends-charts-grid">
+                    <div class="trends-chart-card">
+                        <h3 id="trends-rolling-title">Rolling Good Win %</h3>
+                        <div class="trends-chart-wrap">
+                            <canvas id="trends-rolling-chart"></canvas>
+                        </div>
+                    </div>
+                    <div class="trends-chart-card">
+                        <h3>Monthly Games &amp; Table Size</h3>
+                        <div class="trends-chart-wrap">
+                            <canvas id="trends-monthly-chart"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <h3 class="trends-table-heading">Monthly Breakdown</h3>
+                <div class="table-container">
+                    <table class="analytics-table" id="trends-monthly-table">
+                        <thead>
+                            <tr>
+                                <th>Month</th>
+                                <th>Games</th>
+                                <th>Good Win %</th>
+                                <th>Evil Win %</th>
+                                <th>Avg Players</th>
+                                <th>Top Script</th>
+                            </tr>
+                        </thead>
+                        <tbody id="trends-monthly-body"></tbody>
+                    </table>
+                </div>
+            </div>
+
             <!-- Scripts Tab -->
-            <div id="scripts-tab" class="tab-content active">
+            <div id="scripts-tab" class="tab-content">
                 <div class="analytics-min-games-row">
                     <label class="analytics-min-games-option">
                         <input type="checkbox" id="hide-scripts-under-5-games">
@@ -766,9 +899,9 @@
     </div>
 
     <!-- Main Application Script -->
-    <script type="module" src="js/analyticsApp.js?v=2026-12-13b"></script>
-    <script type="module" src="js/i18n.mjs?v=2026-12-13b"></script>
-    <script src="js/settings.js?v=2026-12-08"></script>
+    <script type="module" src="js/analyticsApp.js?v=2026-12-18"></script>
+    <script type="module" src="js/i18n.mjs?v=2026-12-18"></script>
+    <script defer src="js/settings.js?v=2026-12-08"></script>
 </body>
 </html>
 

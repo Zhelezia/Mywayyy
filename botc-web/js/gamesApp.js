@@ -1,14 +1,17 @@
-import { fetchGames } from './supabase.js?v=2026-12-13';
+import { fetchGames, isNavigationAbort } from './supabase.js?v=2026-12-18';
 import SITE_CONFIG from './site-config.js?v=2026-12-13';
-import { getLanguage, tr } from './i18n.mjs?v=2026-12-13b';
-import { translateRole } from './roleTranslations.mjs?v=2026-12-08';
-import { computeGameOdds } from './elo.js?v=2026-12-13b';
+import { getLanguage, tr } from './i18n.mjs?v=2026-12-18';
+import { translateRole } from './roleTranslations.mjs?v=2026-12-18';
+import { computeGameOdds } from './elo.js?v=2026-12-18';
 
 const $ = id => document.getElementById(id);
 let games = [];
 let gameOdds = new Map();
+let searchIndexByGameId = new Map();
+let storytellersByGameId = new Map();
 let loading = true;
 let failed = false;
+let searchDebounceTimer = null;
 
 const copy = {
     search: ['Search', 'Поиск'], searchHint: ['Player, role, script, storyteller, or game number', 'Игрок, роль, сценарий, рассказчик или номер игры'],
@@ -37,16 +40,45 @@ const team = value => tr(value || 'Unknown');
 const clean = value => String(value || '').replace(/_/g, ' ');
 const distinct = values => [...new Set(values.filter(Boolean))];
 
+function buildIndexes(gameList) {
+    searchIndexByGameId = new Map();
+    storytellersByGameId = new Map();
+    for (const game of gameList) {
+        const sts = String(game.story_teller || '').split('+').map(s => s.trim()).filter(Boolean);
+        storytellersByGameId.set(game.game_id, sts);
+
+        const parts = [game.game_id, game.game_mode, game.story_teller, game.winning_team];
+        for (const item of game.modifiers?.unassigned_roles || []) {
+            parts.push(item.role, translateRole(item.role, 'ru'));
+        }
+        for (const p of game.players || []) {
+            const roles = distinct([
+                p.role,
+                ...(p.roles || []),
+                ...(p.roles_in_play || []),
+                ...(p.role_assignments || []).map(item => item.role),
+            ]);
+            parts.push(p.name, p.source_role, ...roles, ...roles.map(value => translateRole(value, 'ru')));
+        }
+        const hay = parts
+            .filter(v => v !== null && v !== undefined && v !== '')
+            .map(v => String(v).replace(/_/g, ' ').toLocaleLowerCase())
+            .join('\n');
+        searchIndexByGameId.set(game.game_id, hay);
+    }
+}
+
 function setOptions(select, values, firstLabel) {
     const desired = [['', firstLabel], ...values];
     if (select.options.length === desired.length && desired.every(([value, text], index) =>
         select.options[index].value === value && select.options[index].textContent === text)) return;
     const selected = select.value;
-    select.replaceChildren();
-    const all = document.createElement('option'); all.value = ''; all.textContent = firstLabel; select.appendChild(all);
+    const frag = document.createDocumentFragment();
+    const all = document.createElement('option'); all.value = ''; all.textContent = firstLabel; frag.appendChild(all);
     for (const [value, text] of values) {
-        const option = document.createElement('option'); option.value = value; option.textContent = text; select.appendChild(option);
+        const option = document.createElement('option'); option.value = value; option.textContent = text; frag.appendChild(option);
     }
+    select.replaceChildren(frag);
     select.value = [...select.options].some(option => option.value === selected) ? selected : '';
 }
 
@@ -55,7 +87,7 @@ function updateLabels() {
     $('games-script-label').textContent = label('script'); $('games-storyteller-label').textContent = label('storyteller');
     $('games-winner-label').textContent = label('winner'); $('games-heading').textContent = label('heading');
     const scripts = distinct(games.map(game => game.game_mode)).sort((a, b) => a.localeCompare(b));
-    const storytellers = distinct(games.flatMap(game => String(game.story_teller || '').split('+').map(name => name.trim())))
+    const storytellers = distinct(games.flatMap(game => storytellersByGameId.get(game.game_id) || []))
         .sort((a, b) => a.localeCompare(b));
     setOptions($('games-script'), scripts.map(value => [value, value]), label('allScripts'));
     setOptions($('games-storyteller'), storytellers.map(value => [value, clean(value)]), label('allStorytellers'));
@@ -98,6 +130,25 @@ function playerDetails(player) {
     return card;
 }
 
+function buildGameDetailsBody(game) {
+    const odds = gameOdds.get(game.game_id);
+    const body = node('div', 'game-details');
+    if (odds && odds.hasOdds) {
+        body.appendChild(node('div', 'game-odds-detail', `${label('pregameElo')}: ${label('goodShort')} ${odds.avgGoodElo.toFixed(1)} vs ${label('evilShort')} ${odds.avgEvilElo.toFixed(1)} · ${label('pregameOdds')}: ${label('goodShort')} ${odds.goodExpectedPct.toFixed(1)}% / ${label('evilShort')} ${odds.evilExpectedPct.toFixed(1)}%`));
+    }
+    body.appendChild(node('h3', '', label('players')));
+    const players = node('div', 'game-players');
+    for (const player of game.players || []) players.appendChild(playerDetails(player));
+    body.appendChild(players);
+    const mods = game.modifiers || {};
+    const looseRoles = Array.isArray(mods.unassigned_roles) ? mods.unassigned_roles : [];
+    if (looseRoles.length) body.appendChild(node('div', 'game-modifiers', `${label('unassigned')}: ${looseRoles.map(item => `${role(item.role)} (${team(item.team)})`).join(', ')}`));
+    const entries = Object.entries(mods).filter(([name, value]) => name !== 'unassigned_roles' && (Array.isArray(value) ? value.length : value != null && value !== ''));
+    const modifierText = entries.length ? entries.map(([name, value]) => `${tr(name === 'fabled' ? 'Fabled' : name === 'lorics' ? 'Lorics' : name)}: ${Array.isArray(value) ? value.map(role).join(', ') : String(value)}`).join(' · ') : label('none');
+    body.appendChild(node('div', 'game-modifiers', `${label('modifiers')}: ${modifierText}`));
+    return body;
+}
+
 function gameCard(game, expanded) {
     const card = node('details', 'game-card'); card.dataset.gameId = game.game_id; card.open = expanded;
     const summary = node('summary');
@@ -118,58 +169,85 @@ function gameCard(game, expanded) {
         : '';
     const meta = node('div', 'game-meta', `${date} · ${label('storyteller')}: ${clean(game.story_teller).replace(/\+/g, ', ') || '—'} · ${label('players')}: ${playerCount}${seatsText}${oddsText}`);
     summary.append(title, badges, meta); card.appendChild(summary);
-    const body = node('div', 'game-details');
-    if (odds && odds.hasOdds) {
-        body.appendChild(node('div', 'game-odds-detail', `${label('pregameElo')}: ${label('goodShort')} ${odds.avgGoodElo.toFixed(1)} vs ${label('evilShort')} ${odds.avgEvilElo.toFixed(1)} · ${label('pregameOdds')}: ${label('goodShort')} ${odds.goodExpectedPct.toFixed(1)}% / ${label('evilShort')} ${odds.evilExpectedPct.toFixed(1)}%`));
+
+    // Lazily populate the heavy player roster only when a game card is opened.
+    if (expanded) {
+        card.appendChild(buildGameDetailsBody(game));
+    } else {
+        card.addEventListener('toggle', () => {
+            if (card.open && !card.querySelector('.game-details')) {
+                card.appendChild(buildGameDetailsBody(game));
+            }
+        });
     }
-    body.appendChild(node('h3', '', label('players')));
-    const players = node('div', 'game-players');
-    for (const player of game.players || []) players.appendChild(playerDetails(player));
-    body.appendChild(players);
-    const mods = game.modifiers || {};
-    const looseRoles = Array.isArray(mods.unassigned_roles) ? mods.unassigned_roles : [];
-    if (looseRoles.length) body.appendChild(node('div', 'game-modifiers', `${label('unassigned')}: ${looseRoles.map(item => `${role(item.role)} (${team(item.team)})`).join(', ')}`));
-    const entries = Object.entries(mods).filter(([name, value]) => name !== 'unassigned_roles' && (Array.isArray(value) ? value.length : value != null && value !== ''));
-    const modifierText = entries.length ? entries.map(([name, value]) => `${tr(name === 'fabled' ? 'Fabled' : name === 'lorics' ? 'Lorics' : name)}: ${Array.isArray(value) ? value.map(role).join(', ') : String(value)}`).join(' · ') : label('none');
-    body.appendChild(node('div', 'game-modifiers', `${label('modifiers')}: ${modifierText}`));
-    card.appendChild(body); return card;
+    return card;
 }
 
 function render() {
     updateLabels();
     const list = $('games-list');
     const expanded = new Set([...list.querySelectorAll('details[open]')].map(item => item.dataset.gameId));
-    list.replaceChildren(); $('games-error').hidden = !failed;
+    $('games-error').hidden = !failed;
     if (failed) $('games-error').textContent = label('error');
-    if (loading) { list.appendChild(node('div', 'games-empty', label('loading'))); return; }
+    if (loading) {
+        list.replaceChildren(node('div', 'games-empty', label('loading')));
+        return;
+    }
     const query = $('games-search').value.trim().replace(/_/g, ' ').toLocaleLowerCase();
     const script = $('games-script').value, storyteller = $('games-storyteller').value, winner = $('games-winner').value;
     const filtered = games.filter(game => {
         if (script && game.game_mode !== script) return false;
         if (winner && game.winning_team !== winner) return false;
-        if (storyteller && !String(game.story_teller || '').split('+').map(s => s.trim()).includes(storyteller)) return false;
+        if (storyteller && !(storytellersByGameId.get(game.game_id) || []).includes(storyteller)) return false;
         if (!query) return true;
-        const searchable = [game.game_id, game.game_mode, game.story_teller, game.winning_team];
-        for (const item of game.modifiers?.unassigned_roles || []) searchable.push(item.role, translateRole(item.role, 'ru'));
-        for (const p of game.players || []) {
-            const roles = distinct([p.role, ...(p.roles || []), ...(p.roles_in_play || []), ...(p.role_assignments || []).map(item => item.role)]);
-            searchable.push(p.name, p.source_role, ...roles, ...roles.map(value => translateRole(value, 'ru')));
-        }
-        return searchable.some(value => String(value || '').replace(/_/g, ' ').toLocaleLowerCase().includes(query));
+        return (searchIndexByGameId.get(game.game_id) || '').includes(query);
     }).sort((a, b) => b.game_id - a.game_id);
     $('games-count').textContent = getLanguage() === 'ru' ? `Показано ${filtered.length} из ${games.length}` : `Showing ${filtered.length} of ${games.length}`;
-    if (!filtered.length && !failed) list.appendChild(node('div', 'games-empty', label('noGames')));
-    else for (const game of filtered) list.appendChild(gameCard(game, expanded.has(String(game.game_id))));
+
+    if (!filtered.length && !failed) {
+        list.replaceChildren(node('div', 'games-empty', label('noGames')));
+        return;
+    }
+    const frag = document.createDocumentFragment();
+    for (const game of filtered) frag.appendChild(gameCard(game, expanded.has(String(game.game_id))));
+    list.replaceChildren(frag);
+}
+
+function applyGamesData(loadedGames) {
+    games = loadedGames;
+    gameOdds = computeGameOdds(games, games);
+    buildIndexes(games);
 }
 
 const headerTitle = document.querySelector('header h1');
 if (headerTitle && SITE_CONFIG.communityName) {
     headerTitle.textContent = `${SITE_CONFIG.communityName} Games`;
 }
-for (const id of ['games-search', 'games-script', 'games-storyteller', 'games-winner']) {
-    $(id).addEventListener(id === 'games-search' ? 'input' : 'change', render);
+$('games-search').addEventListener('input', () => {
+    clearTimeout(searchDebounceTimer);
+    searchDebounceTimer = setTimeout(render, 90);
+});
+for (const id of ['games-script', 'games-storyteller', 'games-winner']) {
+    $(id).addEventListener('change', render);
 }
 window.addEventListener('botc:languagechange', render);
+window.addEventListener('botc:data-refreshed', (e) => {
+    if (e.detail?.kind === 'games') {
+        applyGamesData(e.detail.data);
+        render();
+    }
+});
+
 render();
-try { games = await fetchGames(); gameOdds = computeGameOdds(games, games); } catch (error) { console.error('Unable to load game history:', error); failed = true; }
-loading = false; render();
+try {
+    applyGamesData(await fetchGames());
+} catch (error) {
+    if (isNavigationAbort(error)) {
+        // Page is unloading; leave UI quiet
+    } else {
+        console.error('Unable to load game history:', error);
+        failed = true;
+    }
+}
+loading = false;
+render();

@@ -1,5 +1,5 @@
 import { fanRoleNames } from './fanRoleNames.mjs';
-import { canonicalCharacterName } from './roleNames.mjs?v=monsta-2026-11-16';
+import { canonicalCharacterName } from './roleNames.mjs?v=2026-12-18';
 
 // Standard character names follow the Russian BOTC fan wiki; custom names
 // come from the supplied Russian script files.

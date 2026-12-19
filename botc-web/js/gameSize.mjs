@@ -1,4 +1,4 @@
-import { getCharacterRoleType } from './config.js?v=monsta-2026-11-16';
+import { getCharacterRoleType } from './config.js?v=2026-12-18';
 
 // Role assignments represent separate seats; simultaneous roles on one seat do not.
 export function gameSeatCount(game) {
