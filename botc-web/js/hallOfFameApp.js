@@ -4,7 +4,7 @@
 
 import { fetchGames, fetchScripts, isDemoMode, isNavigationAbort } from './supabase.js?v=2026-12-18';
 import { setScriptCategories } from './config.js?v=2026-12-18';
-import { StorytellerAnalytics } from './analytics.js?v=2026-12-18';
+import { StorytellerAnalytics, extractStorytellers } from './analytics.js?v=2026-12-18';
 import { replayGames } from './elo.js?v=2026-12-18';
 import { computeHallOfFame } from './advancedStats.mjs?v=2026-12-18';
 import { isChaoticScript, getChaoticScriptNames } from './scriptTraits.mjs?v=chaotic-names-2026-12-03';
@@ -66,19 +66,19 @@ function updateChaoticFilterExplanation() {
 function populateStorytellerDropdown() {
     const select = document.getElementById('storyteller-filter');
     if (!select) return;
-    const selected = select.value;
+    const selected = select.value || 'All';
+    const storytellers = extractStorytellers(allGames);
     select.innerHTML = '<option value="All">All Games</option>';
 
-    const storytellers = StorytellerAnalytics.getStorytellers(allGames);
-    for (const [name, count] of storytellers) {
+    const frag = document.createDocumentFragment();
+    for (const st of storytellers) {
         const option = document.createElement('option');
-        option.value = name;
-        option.textContent = `${name.replace(/_/g, ' ')} (${count} games)`;
-        select.appendChild(option);
+        option.value = st;
+        option.textContent = st.replace(/_/g, ' ');
+        frag.appendChild(option);
     }
-    if ([...select.options].some(o => o.value === selected)) {
-        select.value = selected;
-    }
+    select.appendChild(frag);
+    select.value = storytellers.includes(selected) ? selected : 'All';
 }
 
 function updateSummary() {
